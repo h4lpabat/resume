@@ -214,3 +214,9 @@ def test_split_text_does_not_cut_in_the_middle_of_a_sentence():
 
 def test_split_text_returns_nothing_for_blank_text():
     assert split_text(" \n\n ") == []
+
+
+def test_split_text_uses_small_chunks_by_default_so_notes_keep_detail():
+    text = "\n".join(["Una frase de contenido."] * 400)
+
+    assert max(map(len, split_text(text))) <= 3000

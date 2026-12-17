@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pypdfium2
 
-MAX_CHUNK_CHARS = 6000  # approximate size of each chunk sent to the model
+# Larger chunks are faster, but the model skips concepts when one holds many topics.
+MAX_CHUNK_CHARS = 3000
 
 # A header/footer is a line found near the edge of almost every page.
 EDGE_LINES = 5
