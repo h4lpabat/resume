@@ -50,6 +50,15 @@ def render_progress(documents: list[DocumentProgress]) -> str:
     return f'<ul class="documents">{rows}</ul>'
 
 
+def render_announcement(documents: list[DocumentProgress]) -> str:
+    """Short text for screen readers: only documents that already have an outcome."""
+    return "".join(
+        f"<p>{escape(document.name)}: {_describe_state(document)}</p>"
+        for document in documents
+        if document.stage in (Stage.DONE, Stage.FAILED)
+    )
+
+
 def _render_document(document: DocumentProgress) -> str:
     details = ""
     if document.stage in (Stage.SUMMARIZING, Stage.OVERVIEW):

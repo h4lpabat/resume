@@ -124,6 +124,8 @@ body, gradio-app { background: var(--paper) !important; }
 .empty-state p { max-width: 44ch; margin: 0 auto 8px; text-wrap: balance; }
 .empty-state strong { font-size: 1.125rem; color: var(--ink); }
 
+#announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
 /* Icons */
 .icon { flex: none; width: 20px; height: 20px; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .gradio-container .icon * { color: inherit; }

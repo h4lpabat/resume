@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import os
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -15,6 +17,8 @@ from pdf_text import UnreadablePdfError, clean_pages, extract_pages, split_text
 
 MAX_OVERVIEW_CHARS = 16_000  # fits in the model context together with the answer
 EXTRACTED_TEXT_FOLDER = "_limpios"
+
+logger = logging.getLogger(__name__)
 
 
 class StudyModel(Protocol):
@@ -91,6 +95,9 @@ def generate_notes(
                 f"No se pudo guardar en la carpeta «{output_dir}». Revisa que exista y "
                 "que tengas permiso, o elige otra.",
             )
+        except Exception as error:  # one broken document must not stop the others
+            logger.exception("Unexpected error while processing %s", pdf_path.name)
+            _mark_failed(document, f"Ocurrió un error inesperado: {error}")
         yield documents
 
 
@@ -149,6 +156,8 @@ def _summarize_document(
     except InvalidAnswerError:
         document.overview = ResumenGlobal(resumen="", tags=[])
         document.warnings.append("Falta el resumen general: la IA no pudo escribirlo.")
+    # A run stopped while the overview was being written ends here, before saving.
+    yield
 
 
 def _read_parts(pdf_path: Path, document: DocumentProgress) -> list[str]:
@@ -224,5 +233,15 @@ def _save_note(pdf_path: Path, document: DocumentProgress, use_wikilinks: bool) 
         document.warnings,
     )
     extracted_text_path = note_path.parent / EXTRACTED_TEXT_FOLDER / note_path.name
-    extracted_text_path.write_text(document.extracted_text, encoding="utf-8")
-    note_path.write_text(note, encoding="utf-8")
+    _write_safely(extracted_text_path, document.extracted_text)
+    _write_safely(note_path, note)
+
+
+def _write_safely(path: Path, text: str) -> None:
+    """Replace the file only once the new content is completely written."""
+    temporary_path = path.with_name(f".{path.name}.tmp")
+    try:
+        temporary_path.write_text(text, encoding="utf-8")
+        os.replace(temporary_path, path)
+    finally:
+        temporary_path.unlink(missing_ok=True)

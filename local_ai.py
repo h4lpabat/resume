@@ -13,6 +13,7 @@ from notes import NotaSeccion, ResumenGlobal
 DEFAULT_MODEL = "qwen2.5:14b"  # ~9 GB in Q4: fits in 12 GB with this context size
 NUM_CTX = 8192
 MAX_ATTEMPTS = 2
+STATUS_TIMEOUT_SECONDS = 3
 EMBEDDING_FAMILIES = ("bert", "nomic-bert")  # they cannot write answers
 
 AI_OFF_MESSAGE = (
@@ -31,6 +32,9 @@ OVERVIEW_SYSTEM_PROMPT = (
     "texto."
 )
 
+# Only for quick checks: summaries may legitimately take minutes.
+status_client = ollama.Client(timeout=STATUS_TIMEOUT_SECONDS)
+
 Answer = TypeVar("Answer", bound=BaseModel)
 
 
@@ -44,8 +48,8 @@ class InvalidAnswerError(Exception):
 
 def list_chat_models() -> list[str]:
     try:
-        installed = ollama.list().models
-    except (ConnectionError, httpx.TransportError, ollama.ResponseError) as error:
+        installed = status_client.list().models
+    except (ConnectionError, httpx.HTTPError, ollama.ResponseError, ValueError) as error:
         raise AiUnavailableError(AI_OFF_MESSAGE) from error
     return sorted(
         model.model
@@ -105,6 +109,11 @@ class LocalAi:
                     raise AiUnavailableError(
                         f"El modelo «{self._model_name}» no está instalado. Elige otro "
                         "en «Más opciones»."
+                    ) from error
+                if "memory" in error.error.lower():
+                    raise AiUnavailableError(
+                        f"No hay memoria suficiente para el modelo «{self._model_name}». "
+                        "Cierra otros programas o elige uno más pequeño en «Más opciones»."
                     ) from error
                 last_error = error
             except ValidationError as error:

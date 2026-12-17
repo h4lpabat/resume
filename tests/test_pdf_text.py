@@ -1,3 +1,4 @@
+import pypdfium2
 import pytest
 
 from pdf_factory import write_pdf
@@ -230,3 +231,13 @@ def test_extract_pages_keeps_the_rest_when_one_page_is_damaged(tmp_path):
                          .replace(b"[4 0 R 6 0 R]", b"[4 0 R 3 0 R]"))
 
     assert [page.strip() for page in extract_pages(pdf_path)] == ["primera", ""]
+
+
+def test_extract_pages_treats_a_text_failure_as_a_page_without_text(tmp_path, monkeypatch):
+    def fail(text_page):
+        raise pypdfium2.PdfiumError("failed")
+
+    monkeypatch.setattr(pypdfium2.PdfTextPage, "get_text_range", fail)
+    pdf_path = write_pdf(tmp_path / "tema.pdf", [[(50, 700, "texto")]])
+
+    assert extract_pages(pdf_path) == [""]

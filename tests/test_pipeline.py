@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from local_ai import AiUnavailableError, InvalidAnswerError
@@ -56,6 +58,7 @@ def test_progress_is_reported_before_each_part_is_summarized(tmp_path):
         (Stage.SUMMARIZING, 1, 2),
         (Stage.SUMMARIZING, 2, 2),
         (Stage.OVERVIEW, 2, 2),
+        (Stage.OVERVIEW, 2, 2),  # last chance to stop before saving
         (Stage.DONE, 2, 2),
     ]
 
@@ -261,3 +264,57 @@ def test_wikilinks_are_optional(tmp_path, use_wikilinks):
 
     note = documents[0].note_path.read_text(encoding="utf-8")
     assert ("[[Virus]]" in note) is use_wikilinks
+
+
+# -------------------------------------------------------- stopping and safety
+def test_stopping_during_the_overview_leaves_the_existing_note_untouched(tmp_path):
+    output_dir = tmp_path / "out"
+    output_dir.mkdir()
+    (output_dir / "tema.md").write_text("original", encoding="utf-8")
+    model = FakeStudyModel()
+    run_in_progress = generate_notes(
+        [make_pdf(tmp_path)], output_dir, model, ExistingNotePolicy.REPLACE
+    )
+
+    while not model.overview_inputs:  # the page stops between two reports
+        next(run_in_progress)
+    run_in_progress.close()
+
+    assert (output_dir / "tema.md").read_text(encoding="utf-8") == "original"
+
+
+def test_failed_write_keeps_the_old_note_and_leaves_no_leftovers(tmp_path, monkeypatch):
+    output_dir = tmp_path / "out"
+    run([make_pdf(tmp_path)], output_dir)
+    (output_dir / "tema.md").write_text("original", encoding="utf-8")
+    write_text = Path.write_text
+
+    def write_half_and_fail(path, text, **options):
+        write_text(path, text[:5], **options)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "write_text", write_half_and_fail)
+    documents, _ = run(
+        [make_pdf(tmp_path)], output_dir, policy=ExistingNotePolicy.REPLACE
+    )
+
+    assert documents[0].stage is Stage.FAILED
+    assert (output_dir / "tema.md").read_text(encoding="utf-8") == "original"
+    assert sorted(p.name for p in output_dir.iterdir()) == ["_limpios", "tema.md"]
+
+
+def test_missing_pdf_is_not_blamed_on_the_output_folder(tmp_path):
+    documents, _ = run([tmp_path / "borrado.pdf"], tmp_path / "out")
+
+    assert "vuelve a cargarlo" in documents[0].error
+    assert "carpeta" not in documents[0].error
+
+
+def test_unexpected_error_affects_only_its_document(tmp_path):
+    model = FakeStudyModel({1: ValueError("inesperado")})
+    pdf_paths = [make_pdf(tmp_path, "a.pdf"), make_pdf(tmp_path, "b.pdf")]
+
+    documents, _ = run(pdf_paths, tmp_path / "out", model)
+
+    assert [d.stage for d in documents] == [Stage.FAILED, Stage.DONE]
+    assert "inesperado" in documents[0].error

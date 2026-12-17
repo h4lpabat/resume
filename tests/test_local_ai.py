@@ -4,6 +4,8 @@ import httpx
 import ollama
 import pytest
 
+import local_ai
+
 from local_ai import (
     AiUnavailableError, InvalidAnswerError, LocalAi, choose_default_model,
     list_chat_models,
@@ -33,7 +35,7 @@ def fake_models(monkeypatch, *models):
         SimpleNamespace(model=name, details=SimpleNamespace(family=family))
         for name, family in models
     ]
-    monkeypatch.setattr(ollama, "list", lambda: SimpleNamespace(models=listed))
+    monkeypatch.setattr(local_ai.status_client, "list", lambda: SimpleNamespace(models=listed))
 
 
 def test_invalid_answer_is_retried_once(monkeypatch):
@@ -77,7 +79,7 @@ def test_listing_models_with_the_ai_off_is_an_explicit_error(monkeypatch):
     def refuse():
         raise ConnectionError("off")
 
-    monkeypatch.setattr(ollama, "list", refuse)
+    monkeypatch.setattr(local_ai.status_client, "list", refuse)
 
     with pytest.raises(AiUnavailableError, match="Ollama"):
         list_chat_models()
@@ -93,3 +95,26 @@ def test_listing_models_with_the_ai_off_is_an_explicit_error(monkeypatch):
 )
 def test_default_model_is_one_that_is_installed(installed, expected):
     assert choose_default_model(installed) == expected
+
+
+def test_not_enough_memory_stops_at_once_and_suggests_a_smaller_model(monkeypatch):
+    error = ollama.ResponseError("model requires more system memory", 500)
+    pending = fake_chat(monkeypatch, error, VALID_SECTION)
+
+    with pytest.raises(AiUnavailableError, match="más pequeño"):
+        LocalAi("modelo", 3).summarize_section("texto")
+    assert len(pending) == 1
+
+
+def test_another_program_answering_in_place_of_ollama_is_explained(monkeypatch):
+    def answer_garbage():
+        raise ValueError("not json")
+
+    monkeypatch.setattr(local_ai.status_client, "list", answer_garbage)
+
+    with pytest.raises(AiUnavailableError):
+        list_chat_models()
+
+
+def test_status_check_does_not_wait_for_an_unresponsive_ai():
+    assert local_ai.status_client._client.timeout.read <= 5

@@ -60,6 +60,10 @@ def extract_pages(pdf_path: Path) -> list[str]:
         else:
             message = "El PDF está dañado o no es un PDF. Descárgalo de nuevo."
         raise UnreadablePdfError(message) from error
+    except OSError as error:
+        raise UnreadablePdfError(
+            "No se pudo abrir el PDF. Quítalo de la lista y vuelve a cargarlo."
+        ) from error
     with document:
         return [_extract_page_text(document, index) for index in range(len(document))]
 
@@ -72,6 +76,8 @@ def _extract_page_text(document: pypdfium2.PdfDocument, page_index: int) -> str:
         return ""
     try:
         return text_page.get_text_range().replace("\r\n", "\n")
+    except pypdfium2.PdfiumError:
+        return ""
     finally:
         text_page.close()
         page.close()

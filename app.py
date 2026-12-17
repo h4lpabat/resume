@@ -22,6 +22,7 @@ from local_ai import (
 from pipeline import DocumentProgress, ExistingNotePolicy, Stage, generate_notes
 from views import (
     render_ai_status,
+    render_announcement,
     render_message,
     render_note_preview,
     render_progress,
@@ -30,7 +31,7 @@ from views import (
 OUTPUT_DIR = Path("salida_obsidian")
 STYLESHEET = Path(__file__).with_name("styles.css")
 AI_CHECK_SECONDS = 5
-TEMPORARY_PDF_SECONDS = 3600  # uploaded copies are deleted after this time
+TEMPORARY_PDF_SECONDS = 24 * 3600  # uploaded copies must outlive the longest batch
 SYSTEM_FONTS = ["system-ui", "Segoe UI", "sans-serif"]  # nothing is downloaded
 
 THEME = gr.themes.Base(
@@ -55,7 +56,7 @@ def create_notes(
         return
 
     finished_count = 0
-    output_dir = Path(folder.strip() or OUTPUT_DIR)
+    output_dir = _parse_folder(folder)
     for documents in generate_notes(
         [Path(pdf_file) for pdf_file in pdf_files],
         output_dir,
@@ -68,6 +69,7 @@ def create_notes(
         )
         view = {
             progress: render_progress(documents),
+            announcement: render_announcement(documents),
             documents_state: documents,
             message: gr.update(visible=False),
             **_toggle_working(is_working),
@@ -81,6 +83,11 @@ def create_notes(
             view |= _show_latest_note(documents, finished_notes)
         view[open_folder_button] = gr.update(visible=bool(finished_notes))
         yield view
+
+
+def _parse_folder(folder: str) -> Path:
+    """Accept paths with the quotes added by the Windows "Copy as path" command."""
+    return Path(folder.strip().strip('"') or OUTPUT_DIR)
 
 
 def _find_problem(pdf_files: list[str] | None, model: str | None) -> str | None:
@@ -138,7 +145,7 @@ def show_note(documents: list[DocumentProgress], position: int) -> str:
 
 
 def open_folder(folder: str) -> None:
-    output_dir = Path(folder.strip() or OUTPUT_DIR)
+    output_dir = _parse_folder(folder)
     if output_dir.is_dir() and hasattr(os, "startfile"):
         os.startfile(output_dir)
     else:
@@ -219,6 +226,7 @@ with gr.Blocks(
 
         with gr.Column(scale=7, min_width=320, elem_id="results"):
             progress = gr.HTML(render_progress([]), elem_id="progress")
+            announcement = gr.HTML(elem_id="announcement")
             open_folder_button = gr.Button(
                 "Abrir carpeta", visible=False, elem_id="open-folder"
             )
@@ -238,6 +246,7 @@ with gr.Blocks(
         [
             message,
             progress,
+            announcement,
             documents_state,
             create_button,
             stop_button,
@@ -264,6 +273,12 @@ with gr.Blocks(
         [model_selector, ai_status_state],
         [ai_status, ai_status_state, model_selector],
         show_progress="hidden",
+    )
+    # The container must be a live region before its content changes.
+    ui.load(
+        None,
+        js="() => document.querySelector('#announcement')"
+        ".setAttribute('aria-live', 'polite')",
     )
 
 

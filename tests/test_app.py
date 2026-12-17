@@ -113,3 +113,50 @@ def test_refresh_reports_the_ai_being_off(monkeypatch):
 def test_interface_makes_no_external_requests():
     assert app.ui.analytics_enabled is False
     assert "fonts.googleapis.com" not in "".join(app.THEME._stylesheets)
+
+
+def test_existing_note_is_kept_by_default(ready_ai, tmp_path):
+    output_dir = tmp_path / "out"
+    output_dir.mkdir()
+    (output_dir / "tema.md").write_text("original", encoding="utf-8")
+    pdf_path = write_pdf(tmp_path / "tema.pdf", [[(50, 700, "Texto.")]])
+
+    list(
+        app.create_notes(
+            [str(pdf_path)], 3, str(output_dir), "m", app.existing_note_policy.value, False
+        )
+    )
+
+    assert (output_dir / "tema.md").read_text(encoding="utf-8") == "original"
+    assert (output_dir / "tema (2).md").exists()
+
+
+def test_folder_copied_from_windows_with_quotes_is_accepted(ready_ai, tmp_path):
+    pdf_path = write_pdf(tmp_path / "tema.pdf", [[(50, 700, "Texto.")]])
+
+    create([str(pdf_path)], f'"{tmp_path / "out"}" ')
+
+    assert (tmp_path / "out" / "tema.md").exists()
+
+
+def test_uploaded_pdfs_outlive_a_long_batch():
+    assert min(app.ui.delete_cache) >= 24 * 3600
+
+
+def test_stop_button_cancels_the_creation():
+    handlers = app.ui.fns.values()
+    creation = next(h for h in handlers if h.fn and h.fn.__name__ == "create_notes")
+    cancelled_by_stop = [
+        h.cancels for h in handlers if (app.stop_button._id, "click") in h.targets
+    ]
+
+    assert [creation._id] in cancelled_by_stop
+
+
+def test_finished_documents_are_announced_to_screen_readers(ready_ai, tmp_path):
+    pdf_path = write_pdf(tmp_path / "tema.pdf", [[(50, 700, "Texto.")]])
+
+    views = create([str(pdf_path)], tmp_path / "out")
+
+    assert "tema.pdf" not in views[0][app.announcement]
+    assert "tema.pdf: Guardado como" in views[-1][app.announcement]
