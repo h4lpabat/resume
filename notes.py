@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Sequence
 from datetime import date
 
 from pydantic import BaseModel, Field
@@ -47,12 +48,13 @@ ENYE_MARK = "\0"  # keeps "año" and "ano" apart while accents are removed
 
 
 def _normalize_term(term: str) -> str:
-    decomposed = unicodedata.normalize("NFD", term.casefold().replace("ñ", ENYE_MARK))
+    composed = unicodedata.normalize("NFC", term.casefold())
+    decomposed = unicodedata.normalize("NFD", composed.replace("ñ", ENYE_MARK))
     without_accents = "".join(c for c in decomposed if not unicodedata.combining(c))
     return " ".join(without_accents.split())
 
 
-def _merge_repeated_concepts(sections: list[NotaSeccion]) -> list[list[Concepto]]:
+def merge_repeated_concepts(sections: list[NotaSeccion]) -> list[list[Concepto]]:
     """Keep each concept once, where it first appears, with its longest definition."""
     merged: dict[str, Concepto] = {}
     concepts_by_section: list[list[Concepto]] = []
@@ -69,54 +71,56 @@ def _merge_repeated_concepts(sections: list[NotaSeccion]) -> list[list[Concepto]
     return concepts_by_section
 
 
+def merge_repeated_cards(sections: list[NotaSeccion]) -> list[Tarjeta]:
+    """Return every review card once, comparing their questions."""
+    cards: dict[str, Tarjeta] = {}
+    for section in sections:
+        for card in section.tarjetas:
+            cards.setdefault(card.pregunta.strip().lower(), card)
+    return list(cards.values())
+
+
 def render_obsidian(
-    titulo: str,
-    origen: str,
-    glob: ResumenGlobal,
-    secciones: list[NotaSeccion],
-    wikilinks: bool,
+    title: str,
+    source_name: str,
+    overview: ResumenGlobal,
+    sections: list[NotaSeccion],
+    use_wikilinks: bool,
+    warnings: Sequence[str] = (),
 ) -> str:
-    tags = ["resumen"] + [_tag(t) for t in glob.tags if _tag(t)]
-    out = [
-        "---",
-        f'titulo: "{titulo}"',
-        f'origen: "{origen}"',
-        f"fecha: {date.today().isoformat()}",
-        f"tags: [{', '.join(dict.fromkeys(tags))}]",
-        "---",
-        "",
-        f"# {titulo}",
-        "",
-        _callout("abstract", "Resumen general", glob.resumen),
-        "",
+    tags = ["resumen"] + [_tag(tag) for tag in overview.tags if _tag(tag)]
+    blocks = [
+        "\n".join(
+            [
+                "---",
+                f'titulo: "{title}"',
+                f'origen: "{source_name}"',
+                f"fecha: {date.today().isoformat()}",
+                f"tags: [{', '.join(dict.fromkeys(tags))}]",
+                "---",
+            ]
+        ),
+        f"# {title}",
     ]
+    if warnings:
+        blocks.append(_callout("warning", "Apunte incompleto", "\n".join(warnings)))
+    if overview.resumen:
+        blocks.append(_callout("abstract", "Resumen general", overview.resumen))
 
-    tarjetas_total: list[Tarjeta] = []
-    for s, conceptos in zip(secciones, _merge_repeated_concepts(secciones)):
-        out += [f"## {s.titulo}", ""]
-        out += [f"- {p}" for p in s.puntos_clave]
-        out.append("")
-        for c in conceptos:
-            nombre = f"[[{c.termino}]]" if wikilinks else f"**{c.termino}**"
-            out += [
-                _callout("info", c.termino, f"{nombre}: {c.definicion}", plegable=True),
-                "",
-            ]
-        tarjetas_total += s.tarjetas
+    for section, concepts in zip(sections, merge_repeated_concepts(sections)):
+        blocks.append(f"## {section.titulo}")
+        if section.puntos_clave:
+            blocks.append("\n".join(f"- {point}" for point in section.puntos_clave))
+        for concept in concepts:
+            term = f"[[{concept.termino}]]" if use_wikilinks else f"**{concept.termino}**"
+            definition = f"{term}: {concept.definicion}"
+            blocks.append(_callout("info", concept.termino, definition, plegable=True))
 
-    # Tarjetas de repaso al final, sin duplicados
-    vistas, unicas = set(), []
-    for t in tarjetas_total:
-        clave = t.pregunta.strip().lower()
-        if clave not in vistas:
-            vistas.add(clave)
-            unicas.append(t)
-    if unicas:
-        out += ["## Tarjetas de repaso", ""]
-        for t in unicas:
-            out += [
-                _callout("question", t.pregunta.strip(), t.respuesta, plegable=True),
-                "",
-            ]
-
-    return "\n".join(out).rstrip() + "\n"
+    cards = merge_repeated_cards(sections)
+    if cards:
+        blocks.append("## Tarjetas de repaso")
+    for card in cards:
+        blocks.append(
+            _callout("question", card.pregunta.strip(), card.respuesta, plegable=True)
+        )
+    return "\n\n".join(blocks) + "\n"

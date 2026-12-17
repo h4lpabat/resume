@@ -46,14 +46,30 @@ SENTENCE_END = (".", "!", "?", ":", ";")
 
 
 # ---------------------------------------------------------------- extraction
+class UnreadablePdfError(Exception):
+    """The file cannot be opened; its message is shown to the user."""
+
+
 def extract_pages(pdf_path: Path) -> list[str]:
-    """Return the text of each page in reading order."""
-    with pypdfium2.PdfDocument(pdf_path) as document:
-        return [_extract_page_text(page) for page in document]
+    """Return the text of each page in reading order; damaged pages come out empty."""
+    try:
+        document = pypdfium2.PdfDocument(pdf_path)
+    except pypdfium2.PdfiumError as error:
+        if error.err_code == pypdfium2.raw.FPDF_ERR_PASSWORD:
+            message = "El PDF está protegido con contraseña. Guárdalo sin ella y vuelve a cargarlo."
+        else:
+            message = "El PDF está dañado o no es un PDF. Descárgalo de nuevo."
+        raise UnreadablePdfError(message) from error
+    with document:
+        return [_extract_page_text(document, index) for index in range(len(document))]
 
 
-def _extract_page_text(page: pypdfium2.PdfPage) -> str:
-    text_page = page.get_textpage()
+def _extract_page_text(document: pypdfium2.PdfDocument, page_index: int) -> str:
+    try:
+        page = document[page_index]
+        text_page = page.get_textpage()
+    except pypdfium2.PdfiumError:
+        return ""
     try:
         return text_page.get_text_range().replace("\r\n", "\n")
     finally:

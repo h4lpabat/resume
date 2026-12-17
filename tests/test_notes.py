@@ -53,3 +53,9 @@ def test_terms_that_differ_in_enye_or_superscripts_are_different_concepts():
     note = render_concepts([("Año", "A."), ("Ano", "B."), ("10²", "C."), ("102", "D.")])
 
     assert note.count("> [!info]-") == 4
+
+
+def test_same_term_written_with_decomposed_accents_is_merged():
+    note = render_concepts([("Año", "A.")], [("An\u0303o", "B.")])
+
+    assert note.count("> [!info]-") == 1

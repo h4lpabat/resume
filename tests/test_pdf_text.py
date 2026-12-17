@@ -220,3 +220,13 @@ def test_split_text_uses_small_chunks_by_default_so_notes_keep_detail():
     text = "\n".join(["Una frase de contenido."] * 400)
 
     assert max(map(len, split_text(text))) <= 3000
+
+
+def test_extract_pages_keeps_the_rest_when_one_page_is_damaged(tmp_path):
+    pdf_path = write_pdf(
+        tmp_path / "damaged.pdf", [[(50, 700, "primera")], [(50, 700, "segunda")]]
+    )
+    pdf_path.write_bytes(pdf_path.read_bytes().replace(b"6 0 R 8", b"6 0 R 8")
+                         .replace(b"[4 0 R 6 0 R]", b"[4 0 R 3 0 R]"))
+
+    assert [page.strip() for page in extract_pages(pdf_path)] == ["primera", ""]
