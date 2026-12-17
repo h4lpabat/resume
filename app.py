@@ -1,5 +1,5 @@
 """
-Resumidor Obsidian: PDF -> markitdown -> Ollama (local) -> nota .md con sintaxis Obsidian.
+Resumidor Obsidian: PDF -> pypdfium2 -> Ollama (local) -> nota .md con sintaxis Obsidian.
 
 Uso:
     pip install -r requirements.txt
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import time
+import unicodedata
 from datetime import date
 from pathlib import Path
 
@@ -126,6 +127,29 @@ def _callout(tipo: str, titulo: str, cuerpo: str, plegable: bool = False) -> str
     return "\n".join([cabecera] + [f"> {l}" if l else ">" for l in lineas])
 
 
+def _normalize_term(term: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", term.casefold())
+    without_accents = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return " ".join(without_accents.split())
+
+
+def _merge_repeated_concepts(sections: list[NotaSeccion]) -> list[list[Concepto]]:
+    """Keep each concept once, where it first appears, with its longest definition."""
+    merged: dict[str, Concepto] = {}
+    concepts_by_section: list[list[Concepto]] = []
+    for section in sections:
+        new_concepts = []
+        for concept in section.conceptos:
+            key = _normalize_term(concept.termino)
+            if key not in merged:
+                merged[key] = concept.model_copy()
+                new_concepts.append(merged[key])
+            elif len(concept.definicion) > len(merged[key].definicion):
+                merged[key].definicion = concept.definicion
+        concepts_by_section.append(new_concepts)
+    return concepts_by_section
+
+
 def render_obsidian(
     titulo: str,
     origen: str,
@@ -149,11 +173,11 @@ def render_obsidian(
     ]
 
     tarjetas_total: list[Tarjeta] = []
-    for s in secciones:
+    for s, conceptos in zip(secciones, _merge_repeated_concepts(secciones)):
         out += [f"## {s.titulo}", ""]
         out += [f"- {p}" for p in s.puntos_clave]
         out.append("")
-        for c in s.conceptos:
+        for c in conceptos:
             nombre = f"[[{c.termino}]]" if wikilinks else f"**{c.termino}**"
             out += [
                 _callout("info", c.termino, f"{nombre}: {c.definicion}", plegable=True),
