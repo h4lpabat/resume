@@ -11,20 +11,19 @@ from __future__ import annotations
 
 import re
 import time
-from collections import Counter
 from datetime import date
 from pathlib import Path
 
 import gradio as gr
 import ollama
-from markitdown import MarkItDown
 from pydantic import BaseModel, Field
+
+from pdf_text import clean_pages, extract_pages, split_text
 
 # ----------------------------- Configuración --------------------------------
 OUTPUT_DIR = Path("salida_obsidian")
 DEFAULT_MODEL = "qwen2.5:14b"  # ~9 GB en Q4: cabe en 12 GB con num_ctx 8192
 NUM_CTX = 8192
-CHUNK_CHARS = 6000  # tamaño aprox. de cada fragmento enviado al modelo
 
 
 # ----------------------------- Esquemas (salida JSON) -----------------------
@@ -48,55 +47,6 @@ class NotaSeccion(BaseModel):
 class ResumenGlobal(BaseModel):
     resumen: str = Field(description="Resumen general de 3 a 5 frases")
     tags: list[str] = Field(description="3 a 6 etiquetas de una o dos palabras")
-
-
-# ----------------------------- 1. PDF -> Markdown limpio --------------------
-_md = MarkItDown()
-
-
-def pdf_a_markdown(ruta: Path) -> str:
-    return _md.convert(str(ruta)).text_content
-
-
-def limpiar_markdown(texto: str) -> str:
-    """Quita ruido típico de PDFs: encabezados/pies repetidos, números de página, imágenes."""
-    texto = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", texto)  # imágenes
-    texto = re.sub(r"(\w)-\n(\w)", r"\1\2", texto)  # palabras cortadas
-    lineas = texto.splitlines()
-
-    # Líneas cortas que se repiten muchas veces = encabezados/pies de página
-    frecuencia = Counter(l.strip() for l in lineas if 3 < len(l.strip()) < 90)
-    umbral = max(4, len(lineas) // 150)
-    repetidas = {
-        l for l, n in frecuencia.items() if n >= umbral and not l.startswith("#")
-    }
-
-    pagina = re.compile(r"^\s*(p[áa]gina\s*)?\d{1,4}(\s*(de|/)\s*\d{1,4})?\s*$", re.I)
-    limpias = [
-        l.rstrip() for l in lineas if l.strip() not in repetidas and not pagina.match(l)
-    ]
-
-    texto = "\n".join(limpias)
-    texto = re.sub(r"[ \t]+\n", "\n", texto)
-    texto = re.sub(r"\n{3,}", "\n\n", texto)
-    return texto.strip()
-
-
-def dividir(texto: str, max_chars: int = CHUNK_CHARS) -> list[str]:
-    """Agrupa párrafos hasta max_chars, preferiblemente cortando antes de un encabezado."""
-    bloques, actual = [], ""
-    for parrafo in texto.split("\n\n"):
-        nuevo_tema = parrafo.lstrip().startswith("#")
-        if actual and (
-            len(actual) + len(parrafo) > max_chars
-            or (nuevo_tema and len(actual) > max_chars * 0.5)
-        ):
-            bloques.append(actual.strip())
-            actual = ""
-        actual += parrafo + "\n\n"
-    if actual.strip():
-        bloques.append(actual.strip())
-    return bloques
 
 
 # ----------------------------- 2. Ollama ------------------------------------
@@ -234,11 +184,11 @@ def procesar_pdf(
     ruta: Path, modelo: str, n_tarjetas: int, wikilinks: bool, carpeta: Path, log
 ) -> Path:
     log(f"📄 Convirtiendo {ruta.name}…")
-    limpio = limpiar_markdown(pdf_a_markdown(ruta))
+    limpio = clean_pages(extract_pages(ruta))
     (carpeta / "_limpios").mkdir(parents=True, exist_ok=True)
     (carpeta / "_limpios" / f"{ruta.stem}.md").write_text(limpio, encoding="utf-8")
 
-    fragmentos = dividir(limpio)
+    fragmentos = split_text(limpio)
     log(f"   {len(limpio):,} caracteres → {len(fragmentos)} fragmentos")
 
     secciones: list[NotaSeccion] = []
