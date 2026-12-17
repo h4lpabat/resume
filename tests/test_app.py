@@ -47,3 +47,9 @@ def test_different_concepts_are_all_kept():
     note = render_concepts([("Virus", "A."), ("Gusano", "B.")], [("Troyano", "C.")])
 
     assert note.count("> [!info]-") == 3
+
+
+def test_terms_that_differ_in_enye_or_superscripts_are_different_concepts():
+    note = render_concepts([("Año", "A."), ("Ano", "B."), ("10²", "C."), ("102", "D.")])
+
+    assert note.count("> [!info]-") == 4

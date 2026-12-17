@@ -127,8 +127,11 @@ def _callout(tipo: str, titulo: str, cuerpo: str, plegable: bool = False) -> str
     return "\n".join([cabecera] + [f"> {l}" if l else ">" for l in lineas])
 
 
+ENYE_MARK = "\0"  # keeps "año" and "ano" apart while accents are removed
+
+
 def _normalize_term(term: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", term.casefold())
+    decomposed = unicodedata.normalize("NFD", term.casefold().replace("ñ", ENYE_MARK))
     without_accents = "".join(c for c in decomposed if not unicodedata.combining(c))
     return " ".join(without_accents.split())
 
