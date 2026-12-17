@@ -1,0 +1,4 @@
+markitdown[pdf]
+ollama
+gradio
+pydantic

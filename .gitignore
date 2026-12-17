@@ -1,0 +1,57 @@
+# ---------------------------------------------------------------
+# Documentos del usuario: NUNCA se suben al repositorio
+# ---------------------------------------------------------------
+
+# Documentos cargados
+*.pdf
+*.doc
+*.docx
+*.ppt
+*.pptx
+*.xls
+*.xlsx
+*.epub
+entrada/
+uploads/
+
+# Apuntes y textos generados por el programa
+salida_obsidian/
+_limpios/
+.obsidian/
+
+# Cualquier nota Markdown suelta, por si se elige otra carpeta de salida.
+# Solo se permite la documentación del proyecto.
+*.md
+!/README.md
+
+# ---------------------------------------------------------------
+# Claves, contraseñas y configuración privada
+# ---------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+secrets*
+
+# ---------------------------------------------------------------
+# Archivos del equipo y temporales
+# ---------------------------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.gradio/
+.vscode/
+.idea/
+.claude/
+*.log
+*.tmp
+*.zip
+.DS_Store
+Thumbs.db
+desktop.ini
