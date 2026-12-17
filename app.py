@@ -25,6 +25,7 @@ from pdf_text import clean_pages, extract_pages, split_text
 OUTPUT_DIR = Path("salida_obsidian")
 DEFAULT_MODEL = "qwen2.5:14b"  # ~9 GB en Q4: cabe en 12 GB con num_ctx 8192
 NUM_CTX = 8192
+MAX_OVERVIEW_CHARS = 16_000  # fits in NUM_CTX together with the answer
 
 
 # ----------------------------- Esquemas (salida JSON) -----------------------
@@ -110,7 +111,7 @@ def resumen_global(modelo: str, titulos_y_puntos: str) -> ResumenGlobal:
     sistema = "Eres un asistente académico. Responde en español y solo con lo que aparece en el texto."
     usuario = (
         "A partir de estos apuntes por sección, escribe un resumen general "
-        "(3 a 5 frases) y 3 a 6 etiquetas.\n\n" + titulos_y_puntos[:8000]
+        "(3 a 5 frases) y 3 a 6 etiquetas.\n\n" + titulos_y_puntos
     )
     return _llamar(modelo, sistema, usuario, ResumenGlobal)
 
@@ -207,6 +208,15 @@ def render_obsidian(
 
 
 # ----------------------------- Pipeline -------------------------------------
+def _build_overview_input(sections: list[NotaSeccion]) -> str:
+    """Share the available space evenly, so the last sections are never left out."""
+    max_section_chars = MAX_OVERVIEW_CHARS // len(sections) - 1
+    return "\n".join(
+        f"{section.titulo}: {'; '.join(section.puntos_clave[:4])}"[:max_section_chars]
+        for section in sections
+    )
+
+
 def procesar_pdf(
     ruta: Path, modelo: str, n_tarjetas: int, wikilinks: bool, carpeta: Path, log
 ) -> Path:
@@ -232,10 +242,7 @@ def procesar_pdf(
     if not secciones:
         raise RuntimeError("No se obtuvo contenido útil de este PDF.")
 
-    resumen_in = "\n".join(
-        f"{s.titulo}: " + "; ".join(s.puntos_clave[:4]) for s in secciones
-    )
-    glob = resumen_global(modelo, resumen_in)
+    glob = resumen_global(modelo, _build_overview_input(secciones))
 
     md = render_obsidian(
         ruta.stem.replace("_", " "), ruta.name, glob, secciones, wikilinks

@@ -1,3 +1,4 @@
+import app
 from app import Concepto, NotaSeccion, ResumenGlobal, render_obsidian
 
 
@@ -53,3 +54,29 @@ def test_terms_that_differ_in_enye_or_superscripts_are_different_concepts():
     note = render_concepts([("Año", "A."), ("Ano", "B."), ("10²", "C."), ("102", "D.")])
 
     assert note.count("> [!info]-") == 4
+
+
+def test_overview_of_a_long_document_includes_its_last_section(tmp_path, monkeypatch):
+    prompts = []
+
+    def fake_model(model, system_prompt, user_prompt, schema):
+        prompts.append(user_prompt)
+        if schema is ResumenGlobal:
+            return ResumenGlobal(resumen="Resumen", tags=[])
+        return NotaSeccion(
+            titulo=f"Sección {len(prompts)}.",
+            puntos_clave=["idea " * 40] * 4,
+            conceptos=[],
+            tarjetas=[],
+        )
+
+    long_text = "\n".join(["Una frase de contenido."] * 10_000)
+    monkeypatch.setattr(app, "_llamar", fake_model)
+    monkeypatch.setattr(app, "extract_pages", lambda pdf_path: [long_text])
+
+    app.procesar_pdf(tmp_path / "largo.pdf", "modelo", 3, False, tmp_path, print)
+
+    section_count = len(prompts) - 1
+    assert section_count > 50
+    assert f"Sección {section_count}." in prompts[-1]
+    assert len(prompts[-1]) < 17_000
