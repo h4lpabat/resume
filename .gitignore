@@ -11,6 +11,15 @@
 *.xls
 *.xlsx
 *.epub
+*.odt
+*.rtf
+*.csv
+*.txt
+!/requirements*.txt
+*.html
+*.png
+*.jpg
+*.jpeg
 entrada/
 uploads/
 
@@ -36,6 +45,10 @@ _limpios/
 *.pfx
 credentials*.json
 secrets*
+client_secret*
+token*.json
+id_rsa*
+id_ed25519*
 
 # ---------------------------------------------------------------
 # Archivos del equipo y temporales
