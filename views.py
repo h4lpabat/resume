@@ -136,3 +136,7 @@ def render_note_preview(document: DocumentProgress | None) -> str:
             f"<p>{escape(card.respuesta)}</p></details>"
         )
     return f'<article class="note">{"".join(blocks)}</article>'
+
+
+def render_message(text: str) -> str:
+    return f'<p class="message" role="alert">{_icon("warning")}<span>{escape(text)}</span></p>'

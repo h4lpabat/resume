@@ -41,20 +41,19 @@ python app.py
 
 Se abre una página en el navegador:
 
-1. Carga uno o varios PDFs.
-2. Elige el modelo y cuántas tarjetas quieres por sección.
+1. Comprueba arriba que aparece «La IA está lista». Si no, abre Ollama.
+2. Carga uno o varios PDFs.
 3. Indica la carpeta de salida (puede ser tu bóveda de Obsidian).
-4. Pulsa **Generar**.
+4. Pulsa **Crear apuntes**. Verás el avance de cada PDF y puedes detenerlo.
 
-> **Atención:** si vuelves a procesar un PDF con el mismo nombre, la nota anterior
-> se reemplaza, incluidos los cambios que hayas hecho a mano.
+Si el apunte ya existe, se conserva y el nuevo se guarda como `nombre (2).md`. También
+puedes elegir «Reemplazarlo»; un apunte incompleto nunca reemplaza a otro.
 
 ## Límites conocidos
 
-- No lee PDFs escaneados (páginas que son una foto).
+- No lee PDFs escaneados (páginas que son una foto), pero avisa cuando los encuentra.
 - Ignora imágenes y gráficos; las tablas pueden perder su forma.
 - La IA puede equivocarse o copiar errores del original: revisa lo importante.
-- El progreso en pantalla se actualiza al terminar cada PDF.
 
 ## Privacidad
 
