@@ -73,9 +73,15 @@ def test_clean_pages_keeps_standalone_years_inside_the_content():
 
 
 def test_clean_pages_removes_table_of_contents_entries():
-    pages = ["Índice\n2.3 Troyanos.............. 7\n2.4 Spyware ........ 9\nTexto..."]
+    contents_page = "Índice\n2.3 Troyanos.............. 2\n2.4 Spyware ........ 3"
 
-    assert clean_pages(pages) == "Índice\nTexto..."
+    assert clean_pages([contents_page, "Texto...", "Fin."]) == "Índice\nTexto...\nFin."
+
+
+def test_clean_pages_keeps_dotted_lines_that_are_not_contents_entries():
+    price_list = "Precio unitario ........ 100\nEnvío ........ 20"
+
+    assert clean_pages([price_list]) == price_list
 
 
 def test_clean_pages_joins_words_hyphenated_at_line_breaks():
@@ -92,7 +98,10 @@ def test_clean_pages_removes_the_final_bibliography(heading):
     assert clean_pages(pages) == "Tema uno.\nTema dos.\nTema tres."
 
 
-@pytest.mark.parametrize("next_section", ["Anexo A", "7 Caso práctico"])
+@pytest.mark.parametrize(
+    "next_section",
+    ["Anexo A", "7 Caso práctico", "8 Caso práctico", "Conclusiones", "Unidad 4. Redes"],
+)
 def test_clean_pages_keeps_sections_that_follow_the_bibliography(next_section):
     pages = [
         "Tema uno.\nTema dos.\nTema tres.\nTema cuatro.",
@@ -109,6 +118,66 @@ def test_clean_pages_keeps_content_after_an_early_references_heading():
     pages = ["Referencias\nEsta norma importa.\nTema uno.\nTema dos.\nTema tres."]
 
     assert "Tema tres." in clean_pages(pages)
+
+
+def test_clean_pages_keeps_long_content_that_follows_the_last_reference():
+    following_lines = [f"Contenido sin título {number}." for number in range(20)]
+    page = ["Tema."] * 25 + ["Referencias", "[1] Autor, Libro, 1997.", *following_lines]
+
+    assert clean_pages(["\n".join(page)]).endswith("\n".join(following_lines))
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        "referencias:\n[1] Es la primera forma de citar.",  # wrapped sentence
+        "Referencias\nSon enlaces entre tablas.\nCada una apunta a una clave.",
+    ],
+)
+def test_clean_pages_keeps_text_that_only_looks_like_a_bibliography(lines):
+    text = f"Tema uno.\nTema dos.\nTema tres.\nTema cuatro.\n{lines}"
+
+    assert clean_pages([text]) == text
+
+
+def test_clean_pages_keeps_repeated_lines_in_the_middle_of_short_pages():
+    pages = [f"Activo {n}\nRiesgo alto\nRequiere cifrado\nFin {n}" for n in "ABCD"]
+
+    assert clean_pages(pages) == "\n".join(pages)
+
+
+def test_clean_pages_keeps_content_equal_to_the_header():
+    pages = [f"Gestión de riesgos\nTexto {topic}." for topic in "ABCD"]
+    pages[1] += "\nGestión de riesgos\nEs un proceso continuo."
+
+    assert clean_pages(pages).count("Gestión de riesgos") == 1
+
+
+def test_clean_pages_removes_footers_placed_next_to_page_numbers():
+    pages = [f"Contenido {t}.\nMi Universidad\n{n}" for n, t in enumerate("ABCD", 1)]
+
+    assert clean_pages(pages) == "Contenido A.\nContenido B.\nContenido C.\nContenido D."
+
+
+def test_clean_pages_removes_page_numbers_that_do_not_start_at_one():
+    pages = ["Portada", "Contenido B.\n14", "Contenido C.\n15", "Contenido D.\n16"]
+
+    assert clean_pages(pages) == "Portada\nContenido B.\nContenido C.\nContenido D."
+
+
+def test_clean_pages_keeps_figures_at_the_edges_of_a_page():
+    pages = ["La norma se aprobó en\n2016", "350\nempleados participaron.", "Fin."]
+
+    assert clean_pages(pages) == "\n".join(pages)
+
+
+@pytest.mark.parametrize(
+    ("broken", "expected"),
+    [("2019-\n2024", "2019-\n2024"), ("2019\ufffe2024", "2019-2024"),
+     ("Single Sign\ufffeOn", "Single Sign-On")],
+)
+def test_clean_pages_does_not_merge_numbers_or_compound_names(broken, expected):
+    assert clean_pages([broken]) == expected
 
 
 # ----------------------------------------------------------------- splitting

@@ -18,15 +18,28 @@ FOOTER_PAGE_RATIO = 0.8
 # PDFium emits this character where a word was hyphenated at a line break.
 PDFIUM_HYPHEN = "\ufffe"
 
-PAGE_NUMBER = re.compile(r"(p[áa]gina\s*)?\d{1,4}(\s*(de|/)\s*\d{1,4})?", re.I)
-CONTENTS_ENTRY = re.compile(r"\.{4,}\s*\d{1,4}$")
+LABELED_PAGE_NUMBER = re.compile(r"p[áa]gina\s*\d{1,4}(\s*(de|/)\s*\d{1,4})?", re.I)
+BARE_PAGE_NUMBER = re.compile(r"(\d{1,4})(\s*(de|/)\s*\d{1,4})?")
+
+CONTENTS_ENTRY = re.compile(r"(?<!\.)\.{4,}\s*(\d{1,4})$")
+MIN_CONTENTS_ENTRIES = 2
+
 BIBLIOGRAPHY_HEADING = re.compile(
     r"(?:(?P<number>\d+)\.?\s+)?"
     r"(referencias(\s+bibliogr[áa]ficas)?|bibliograf[íi]a|references|bibliography)"
     r"\s*:?",
     re.I,
 )
-APPENDIX_HEADING = re.compile(r"(\d+\.?\s+)?(anexos?|ap[ée]ndices?|glosario)\b", re.I)
+# Signs of a bibliographic entry: "[12]", a year, a link or a DOI.
+REFERENCE_SIGN = re.compile(r"\[\d+\]|\b(19|20)\d{2}\b|https?://|www\.|\bdoi\b", re.I)
+REFERENCE_LOOKAHEAD = 5
+MAX_LINES_AFTER_LAST_REFERENCE = 10
+NEW_SECTION_HEADING = re.compile(
+    r"(\d+\.?\s+)?(anexos?|ap[ée]ndices?|glosario|conclusi[óo]n(es)?"
+    r"|(unidad|cap[íi]tulo|tema|m[óo]dulo)\s+(\d+|[IVX]+))\b.{0,80}",
+    re.I,
+)
+NUMBERED_HEADING = re.compile(r"(\d{1,2})(\.\d+)*\.?\s+[A-ZÁÉÍÓÚÑ¿]")
 SECTION_HEADING = re.compile(r"(#+|\d+(\.\d+)*)\s+[A-ZÁÉÍÓÚÑ¿].{0,100}")
 SENTENCE_END = (".", "!", "?", ":", ";")
 
@@ -53,16 +66,23 @@ def clean_pages(pages: list[str]) -> str:
     pages_lines = [
         [line.strip() for line in page.splitlines() if line.strip()] for page in pages
     ]
+    pages_lines = _remove_page_edges(pages_lines)
+    lines = [
+        line
+        for page_lines in pages_lines
+        for line in _remove_contents_entries(page_lines, page_count=len(pages))
+    ]
+    return _join_hyphenated_words("\n".join(_remove_bibliography(lines)))
+
+
+def _remove_page_edges(pages_lines: list[list[str]]) -> list[list[str]]:
     footer_lines = _find_footer_lines(pages_lines)
-
-    lines: list[str] = []
-    for page_lines in pages_lines:
-        lines += _remove_page_noise(page_lines, footer_lines)
-    lines = [line for line in lines if not CONTENTS_ENTRY.search(line)]
-
-    text = "\n".join(_remove_bibliography(lines))
-    text = text.replace(PDFIUM_HYPHEN + "\n", "").replace(PDFIUM_HYPHEN, "")
-    return re.sub(r"(\w)-\n(\w)", r"\1\2", text)
+    without_footers = [_strip_edges(lines, footer_lines) for lines in pages_lines]
+    numbers_by_page = _find_page_numbers(without_footers)
+    return [
+        _strip_edges(lines, footer_lines | page_numbers)
+        for lines, page_numbers in zip(without_footers, numbers_by_page)
+    ]
 
 
 def _find_footer_lines(pages_lines: list[list[str]]) -> set[str]:
@@ -77,35 +97,94 @@ def _find_footer_lines(pages_lines: list[list[str]]) -> set[str]:
     return {line for line, count in page_count_by_line.items() if count >= min_pages}
 
 
-def _remove_page_noise(page_lines: list[str], footer_lines: set[str]) -> list[str]:
-    kept_lines = [line for line in page_lines if line not in footer_lines]
-    if kept_lines and PAGE_NUMBER.fullmatch(kept_lines[0]):
-        kept_lines = kept_lines[1:]
-    if kept_lines and PAGE_NUMBER.fullmatch(kept_lines[-1]):
-        kept_lines = kept_lines[:-1]
-    return kept_lines
+def _find_page_numbers(pages_lines: list[list[str]]) -> list[set[str]]:
+    """Find edge numbers that grow with the pages, unlike years or other figures."""
+    candidates = [
+        (page_index, line, int(number[1]) - page_index)
+        for page_index, page_lines in enumerate(pages_lines)
+        for line in {*page_lines[:1], *page_lines[-1:]}
+        if (number := BARE_PAGE_NUMBER.fullmatch(line))
+    ]
+    pages_by_offset = Counter(offset for _, _, offset in candidates)
+    min_pages = max(2, len(pages_lines) / 2)
+
+    page_numbers: list[set[str]] = [
+        {line for line in page_lines if LABELED_PAGE_NUMBER.fullmatch(line)}
+        for page_lines in pages_lines
+    ]
+    for page_index, line, offset in candidates:
+        if pages_by_offset[offset] >= min_pages:
+            page_numbers[page_index].add(line)
+    return page_numbers
+
+
+def _strip_edges(page_lines: list[str], noise: set[str]) -> list[str]:
+    """Remove noise only while it touches the top or the bottom of the page."""
+    start, end = 0, len(page_lines)
+    while start < end and page_lines[start] in noise:
+        start += 1
+    while end > start and page_lines[end - 1] in noise:
+        end -= 1
+    return page_lines[start:end]
+
+
+def _remove_contents_entries(page_lines: list[str], page_count: int) -> list[str]:
+    entries = {
+        line
+        for line in page_lines
+        if (entry := CONTENTS_ENTRY.search(line)) and int(entry[1]) <= page_count
+    }
+    if len(entries) < MIN_CONTENTS_ENTRIES:
+        return page_lines
+    return [line for line in page_lines if line not in entries]
 
 
 def _remove_bibliography(lines: list[str]) -> list[str]:
     """Drop the last bibliography, keeping any section that comes after it."""
     for start in range(len(lines) - 1, len(lines) // 2 - 1, -1):
         heading = BIBLIOGRAPHY_HEADING.fullmatch(lines[start])
-        if heading:
+        if heading and _starts_bibliography(lines, start):
             end = _find_bibliography_end(lines, start, heading["number"])
             return lines[:start] + lines[end:]
     return lines
 
 
+def _starts_bibliography(lines: list[str], start: int) -> bool:
+    following_lines = lines[start + 1 : start + 1 + REFERENCE_LOOKAHEAD]
+    return not lines[start][0].islower() and any(
+        REFERENCE_SIGN.search(line) for line in following_lines
+    )
+
+
 def _find_bibliography_end(
     lines: list[str], start: int, section_number: str | None
 ) -> int:
-    next_section = f"{int(section_number) + 1}" if section_number else None
+    last_reference = start
     for position in range(start + 1, len(lines)):
-        line = lines[position]
-        follows_numbering = next_section and re.match(rf"{next_section}\.?\s+\w", line)
-        if follows_numbering or APPENDIX_HEADING.match(line):
+        if _starts_new_section(lines[position], section_number):
             return position
+        if REFERENCE_SIGN.search(lines[position]):
+            last_reference = position
+    if len(lines) - last_reference > MAX_LINES_AFTER_LAST_REFERENCE:
+        return last_reference + 1
     return len(lines)
+
+
+def _starts_new_section(line: str, bibliography_number: str | None) -> bool:
+    if not line[0].islower() and NEW_SECTION_HEADING.fullmatch(line):
+        return True
+    numbered = NUMBERED_HEADING.match(line)
+    return bool(
+        numbered
+        and bibliography_number
+        and int(numbered[1]) > int(bibliography_number)
+    )
+
+
+def _join_hyphenated_words(text: str) -> str:
+    letter, lowercase = r"([^\W\d_])", r"([a-záéíóúüñ])"
+    text = re.sub(rf"{letter}(?:-\n|{PDFIUM_HYPHEN}\n?){lowercase}", r"\1\2", text)
+    return text.replace(PDFIUM_HYPHEN, "-")
 
 
 # ----------------------------------------------------------------- splitting
