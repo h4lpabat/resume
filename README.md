@@ -60,3 +60,10 @@ Se abre una página en el navegador:
 
 Los PDFs cargados, los apuntes generados y los archivos con claves están excluidos
 del repositorio en `.gitignore`.
+
+## Pruebas (para desarrollo)
+
+```powershell
+pip install -r requirements-dev.txt
+pytest
+```

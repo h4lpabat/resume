@@ -1,0 +1,147 @@
+import pytest
+
+from pdf_factory import write_pdf
+from pdf_text import clean_pages, extract_pages, split_text
+
+
+# ---------------------------------------------------------------- extraction
+def test_extract_pages_keeps_reading_order_in_widely_spaced_lines(tmp_path):
+    justified_lines = [
+        (50, 700, "redes"), (200, 700, "para"), (350, 700, "causar"),
+        (50, 685, "comprometer"), (200, 685, "la"), (350, 685, "integridad"),
+    ]
+    pdf_path = write_pdf(tmp_path / "justified.pdf", [justified_lines])
+
+    words = " ".join(extract_pages(pdf_path)).split()
+
+    assert words == ["redes", "para", "causar", "comprometer", "la", "integridad"]
+
+
+def test_extract_pages_returns_one_text_per_page(tmp_path):
+    pdf_path = write_pdf(
+        tmp_path / "two.pdf", [[(50, 700, "primera")], [(50, 700, "segunda")]]
+    )
+
+    assert [page.strip() for page in extract_pages(pdf_path)] == ["primera", "segunda"]
+
+
+def test_extract_pages_accepts_non_ascii_file_names(tmp_path):
+    pdf_path = write_pdf(tmp_path / "gestión año.pdf", [[(50, 700, "texto")]])
+
+    assert [page.strip() for page in extract_pages(pdf_path)] == ["texto"]
+
+
+# ------------------------------------------------------------------ cleaning
+LONG_FOOTER = (
+    "Nota preparada por la institución. Su difusión, reproducción o uso total o "
+    "parcial queda prohibida sin autorización previa."
+)
+
+
+def test_clean_pages_removes_footer_longer_than_ninety_characters():
+    pages = [f"Contenido {topic}.\n{LONG_FOOTER}" for topic in "ABCD"]
+
+    assert clean_pages(pages) == (
+        "Contenido A.\nContenido B.\nContenido C.\nContenido D."
+    )
+
+
+def test_clean_pages_removes_header_missing_from_the_cover():
+    pages = ["Portada"] + [f"Mi Universidad\nContenido {topic}." for topic in "ABCDE"]
+
+    assert "Mi Universidad" not in clean_pages(pages)
+
+
+def test_clean_pages_keeps_subtitles_repeated_inside_the_content():
+    pages = [f"Tema {topic}.\nVentajas:\nEs útil {topic}." for topic in "ABCD"] + [
+        f"Desarrollo {topic}." for topic in "EFGH"
+    ]
+
+    assert clean_pages(pages).count("Ventajas:") == 4
+
+
+def test_clean_pages_removes_page_numbers_at_the_edges():
+    pages = ["1\nContenido A.", "Contenido B.\nPágina 2 de 3", "Contenido C.\n3"]
+
+    assert clean_pages(pages) == "Contenido A.\nContenido B.\nContenido C."
+
+
+def test_clean_pages_keeps_standalone_years_inside_the_content():
+    assert clean_pages(["Resultados\n2024\nAumentaron."]) == (
+        "Resultados\n2024\nAumentaron."
+    )
+
+
+def test_clean_pages_removes_table_of_contents_entries():
+    pages = ["Índice\n2.3 Troyanos.............. 7\n2.4 Spyware ........ 9\nTexto..."]
+
+    assert clean_pages(pages) == "Índice\nTexto..."
+
+
+def test_clean_pages_joins_words_hyphenated_at_line_breaks():
+    assert clean_pages(["seguri-\ndad y ingenie\ufffería"]) == "seguridad y ingeniería"
+
+
+@pytest.mark.parametrize(
+    "heading",
+    ["6 Referencias", "Bibliografía", "REFERENCIAS BIBLIOGRÁFICAS", "7. Bibliografía:"],
+)
+def test_clean_pages_removes_the_final_bibliography(heading):
+    pages = ["Tema uno.\nTema dos.\nTema tres.", f"{heading}\n[1] Autor, Libro, 1997."]
+
+    assert clean_pages(pages) == "Tema uno.\nTema dos.\nTema tres."
+
+
+@pytest.mark.parametrize("next_section", ["Anexo A", "7 Caso práctico"])
+def test_clean_pages_keeps_sections_that_follow_the_bibliography(next_section):
+    pages = [
+        "Tema uno.\nTema dos.\nTema tres.\nTema cuatro.",
+        f"6 Referencias\n[1] Autor, Libro.\n{next_section}\nContenido final.",
+    ]
+
+    cleaned = clean_pages(pages)
+
+    assert "Autor" not in cleaned
+    assert cleaned.endswith(f"{next_section}\nContenido final.")
+
+
+def test_clean_pages_keeps_content_after_an_early_references_heading():
+    pages = ["Referencias\nEsta norma importa.\nTema uno.\nTema dos.\nTema tres."]
+
+    assert "Tema tres." in clean_pages(pages)
+
+
+# ----------------------------------------------------------------- splitting
+def test_split_text_limits_text_without_blank_lines():
+    text = "\n".join(f"Frase número {number}." for number in range(100))
+
+    chunks = split_text(text, max_chars=300)
+
+    assert max(map(len, chunks)) <= 300
+    assert "\n".join(chunks) == text
+
+
+def test_split_text_limits_a_single_huge_line():
+    chunks = split_text("x" * 1000, max_chars=300)
+
+    assert max(map(len, chunks)) <= 300
+    assert "".join(chunks) == "x" * 1000
+
+
+def test_split_text_prefers_to_cut_before_a_numbered_heading():
+    text = "\n".join(["Uno dos tres."] * 5 + ["2.1 Troyanos"] + ["Cuatro cinco."] * 5)
+
+    assert split_text(text, max_chars=120)[1].startswith("2.1 Troyanos")
+
+
+def test_split_text_does_not_cut_in_the_middle_of_a_sentence():
+    text = "Primera frase completa.\nSegunda frase que\ncontinúa en otra línea."
+
+    assert split_text(text, max_chars=50) == [
+        "Primera frase completa.",
+        "Segunda frase que\ncontinúa en otra línea.",
+    ]
+
+
+def test_split_text_returns_nothing_for_blank_text():
+    assert split_text(" \n\n ") == []

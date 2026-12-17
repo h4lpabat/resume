@@ -1,4 +1,4 @@
-markitdown[pdf]
+pypdfium2
 ollama
 gradio
 pydantic
