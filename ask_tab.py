@@ -9,13 +9,20 @@ import gradio as gr
 
 from ask_views import (
     render_ask_intro,
+    render_answer,
     render_no_documents,
     render_sources,
     render_working,
 )
 from document_search import SearchIndex
 from file_storage import EXTRACTED_TEXT_FOLDER, parse_folder
-from local_ai import AiUnavailableError, LocalAi, embed_texts, list_chat_models
+from local_ai import (
+    EMBEDDING_MODEL,
+    AiUnavailableError,
+    LocalAi,
+    embed_texts,
+    list_chat_models,
+)
 from views import render_message
 
 logger = logging.getLogger(__name__)
@@ -34,7 +41,7 @@ class AskTab:
         )
         self.ask_button = gr.Button("Preguntar", variant="primary", elem_id="ask-button")
         self.status = gr.HTML(render_ask_intro(), elem_id="ask-status")
-        self.answer = gr.Markdown(elem_id="answer")
+        self.answer = gr.HTML(elem_id="answer")
         self.sources = gr.HTML(elem_id="sources")
 
     def connect(self, folder: gr.Textbox, model_selector: gr.Dropdown) -> None:
@@ -57,11 +64,18 @@ class AskTab:
             yield self._finish(render_message(str(error)))
         except Exception as error:  # the button must never stay blocked
             logger.exception("Unexpected error while answering a question")
-            yield self._finish(render_message(f"Ocurrió un error inesperado: {error}"))
+            yield self._finish(
+                render_message(
+                    "Ocurrió un error inesperado. Vuelve a intentarlo; si se repite, cierra "
+                    f"y abre de nuevo el programa. (Detalle: {error})"
+                )
+            )
 
     def _answer(self, question: str, folder: str, model: str) -> Iterator[dict]:
         output_dir = parse_folder(folder)
-        index = SearchIndex(output_dir / EXTRACTED_TEXT_FOLDER, embed_texts)
+        index = SearchIndex(
+            output_dir / EXTRACTED_TEXT_FOLDER, embed_texts, embedder_name=EMBEDDING_MODEL
+        )
         yield self._working("Revisando tus documentos…", answer="", sources="")
         for prepared, total in index.update():
             yield self._working(
@@ -77,8 +91,18 @@ class AskTab:
         answer = ""
         for piece in LocalAi(model).answer_question(question, passages):
             answer += piece
-            yield self._working("Escribiendo la respuesta…", answer=answer)
-        yield self._finish("", sources=render_sources(passages))
+            yield self._working("Escribiendo la respuesta…", answer=render_answer(answer))
+        notices = []
+        if not answer.strip():
+            notices.append("La IA no escribió ninguna respuesta. Vuelve a preguntar.")
+        if index.skipped_documents:
+            notices.append(
+                "No pude leer estos documentos y no los usé: "
+                + ", ".join(index.skipped_documents)
+                + ". Vuelve a crear sus apuntes para arreglarlos."
+            )
+        status = "".join(render_message(notice) for notice in notices)
+        yield self._finish(status, sources=render_sources(passages))
 
     def _working(self, text: str, **contents: str) -> dict:
         view = {

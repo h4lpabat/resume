@@ -73,8 +73,8 @@ def test_answer_appears_while_written_and_names_its_documents(ready_ai, notes_fo
     views = ask("¿Qué es el cifrado?", notes_folder)
 
     answers = [view[app.ask_tab.answer] for view in views if app.ask_tab.answer in view]
-    assert "Según tus apuntes, " in answers
-    assert answers[-1] == "Según tus apuntes, la respuesta sale de cripto."
+    assert "<p>Según tus apuntes,</p>" in answers
+    assert answers[-1] == "<p>Según tus apuntes, la respuesta sale de cripto.</p>"
     sources = views[-1][app.ask_tab.sources]
     assert sources.index("cripto") < sources.index("redes")
     assert "&lt;datos&gt;" in sources
@@ -103,7 +103,7 @@ def test_quoted_folder_is_accepted(ready_ai, notes_folder):
     views = ask("¿Qué es el cifrado?", f'"{notes_folder}"')
 
     answers = [view[app.ask_tab.answer] for view in views if app.ask_tab.answer in view]
-    assert answers[-1].endswith("cripto.")
+    assert answers[-1].endswith("cripto.</p>")
 
 
 def test_ai_failure_while_answering_is_explained_and_unblocks(monkeypatch, ready_ai, notes_folder):
@@ -159,3 +159,93 @@ def test_enter_key_asks_instead_of_adding_a_line():
     # it still grows for long questions, and Shift+Enter adds a new line.
     assert app.ask_tab.question.lines == 1
     assert app.ask_tab.question.max_lines > 1
+
+
+def answer_with(monkeypatch, *pieces):
+    class ScriptedLocalAi(FakeLocalAi):
+        def answer_question(self, question, passages):
+            self.question = question
+            yield from pieces
+
+    monkeypatch.setattr(ask_tab, "LocalAi", ScriptedLocalAi)
+
+
+def last_answer(views):
+    return [view[app.ask_tab.answer] for view in views if app.ask_tab.answer in view][-1]
+
+
+def test_answer_cannot_load_anything_from_internet(monkeypatch, ready_ai, notes_folder):
+    answer_with(monkeypatch, "Mira ![x](http://sitio.com/a.png?d=secreto) y <img src=x>")
+
+    answer = last_answer(ask("¿Qué?", notes_folder))
+
+    assert "<img" not in answer
+    assert "&lt;img src=x&gt;" in answer
+
+
+def test_answer_keeps_bold_text_and_lists(monkeypatch, ready_ai, notes_folder):
+    answer_with(monkeypatch, "Hay **dos** tipos:\n\n- simétrico\n- asimétrico")
+
+    answer = last_answer(ask("¿Qué?", notes_folder))
+
+    assert "<strong>dos</strong>" in answer
+    assert "<li>simétrico</li>" in answer and "<ul>" in answer
+
+
+def test_empty_answer_is_explained(monkeypatch, ready_ai, notes_folder):
+    answer_with(monkeypatch)
+
+    views = ask("¿Qué es el cifrado?", notes_folder)
+
+    assert "no escribió" in text_of(views[-1], app.ask_tab.status)
+
+
+def test_unreadable_documents_are_named(ready_ai, notes_folder):
+    (notes_folder / "_limpios" / "ansi.md").write_bytes("Información".encode("cp1252"))
+
+    views = ask("¿Qué es el cifrado?", notes_folder)
+
+    assert "ansi" in text_of(views[-1], app.ask_tab.status)
+    assert last_answer(views).endswith("cripto.</p>")
+
+
+def test_folder_with_only_blank_documents_has_no_documents(ready_ai, tmp_path):
+    (tmp_path / "_limpios").mkdir()
+    (tmp_path / "_limpios" / "vacio.md").write_text("  \n", encoding="utf-8")
+
+    views = ask("¿Qué es el cifrado?", tmp_path)
+
+    assert "Crear apuntes" in text_of(views[-1], app.ask_tab.status)
+
+
+def test_folder_name_is_shown_safely(ready_ai, tmp_path):
+    folder = tmp_path / "<b>bóveda"
+
+    views = ask("¿Qué es el cifrado?", folder)
+
+    assert "&lt;b&gt;bóveda" in text_of(views[-1], app.ask_tab.status)
+
+
+def test_question_is_sent_without_surrounding_spaces(monkeypatch, ready_ai, notes_folder):
+    received = []
+
+    class RecordingLocalAi(FakeLocalAi):
+        def answer_question(self, question, passages):
+            received.append(question)
+            yield "ok"
+
+    monkeypatch.setattr(ask_tab, "LocalAi", RecordingLocalAi)
+
+    ask("  ¿Qué es el cifrado?  \n", notes_folder)
+
+    assert received == ["¿Qué es el cifrado?"]
+
+
+def test_long_passages_are_shortened_in_the_list():
+    from ask_views import EXCERPT_CHARS, render_sources
+    from document_search import Passage
+
+    html = render_sources([Passage("a", "palabra " * 200)])
+
+    assert "…" in html
+    assert len(html) < EXCERPT_CHARS + 600

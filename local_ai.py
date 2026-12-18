@@ -18,10 +18,15 @@ DEFAULT_MODEL = "qwen2.5:14b"  # ~9 GB in Q4: fits in 12 GB with this context si
 NUM_CTX = 8192
 MAX_ATTEMPTS = 2
 STATUS_TIMEOUT_SECONDS = 3
+QUESTION_TIMEOUT_SECONDS = 300  # loading a large model can take a minute or two
 EMBEDDING_MODEL = "bge-m3"  # multilingual: understands Spanish questions
 EMBEDDING_BATCH_SIZE = 32
 EMBEDDING_FAMILIES = ("bert", "nomic-bert")  # they cannot write answers
 
+AI_TOO_SLOW_MESSAGE = (
+    "La IA tardó demasiado en responder. Espera a que termine lo que esté haciendo "
+    "(por ejemplo, crear apuntes) y vuelve a preguntar."
+)
 AI_OFF_MESSAGE = (
     "La IA está apagada. Abre el programa Ollama, espera unos segundos y vuelve a "
     "intentarlo."
@@ -45,6 +50,8 @@ OVERVIEW_SYSTEM_PROMPT = (
 
 # Only for quick checks: summaries may legitimately take minutes.
 status_client = ollama.Client(timeout=STATUS_TIMEOUT_SECONDS)
+# Questions: someone is waiting in front of the screen, so they must not hang forever.
+question_client = ollama.Client(timeout=QUESTION_TIMEOUT_SECONDS)
 
 Answer = TypeVar("Answer", bound=BaseModel)
 
@@ -74,10 +81,12 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     vectors: list[list[float]] = []
     try:
         for start in range(0, len(texts), EMBEDDING_BATCH_SIZE):
-            response = ollama.embed(
+            response = question_client.embed(
                 model=EMBEDDING_MODEL, input=texts[start : start + EMBEDDING_BATCH_SIZE]
             )
             vectors.extend(list(vector) for vector in response.embeddings)
+    except httpx.TimeoutException as error:
+        raise AiUnavailableError(AI_TOO_SLOW_MESSAGE) from error
     except (ConnectionError, httpx.TransportError) as error:
         raise AiUnavailableError(AI_OFF_MESSAGE) from error
     except ollama.ResponseError as error:
@@ -86,7 +95,12 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
                 "Falta el modelo que permite buscar en tus documentos. Instálalo una sola "
                 f"vez desde PowerShell con: ollama pull {EMBEDDING_MODEL}"
             ) from error
-        raise _explain_failure(error, EMBEDDING_MODEL) or AiUnavailableError(
+        if "memory" in error.error.lower():
+            raise AiUnavailableError(
+                "No hay memoria suficiente para buscar en tus documentos. Cierra otros "
+                "programas o espera a que terminen de crearse los apuntes."
+            ) from error
+        raise AiUnavailableError(
             f"La IA no pudo preparar la búsqueda: {error.error}"
         ) from error
     return vectors
@@ -130,7 +144,7 @@ class LocalAi:
         )
         prompt = f"FRAGMENTOS:\n{fragments}\n\nPREGUNTA: {question}"
         try:
-            stream = ollama.chat(
+            stream = question_client.chat(
                 model=self._model_name,
                 messages=[
                     {"role": "system", "content": QUESTION_SYSTEM_PROMPT},
@@ -142,6 +156,8 @@ class LocalAi:
             for part in stream:
                 if part.message.content:
                     yield part.message.content
+        except httpx.TimeoutException as error:
+            raise AiUnavailableError(AI_TOO_SLOW_MESSAGE) from error
         except (ConnectionError, httpx.TransportError) as error:
             raise AiUnavailableError(AI_OFF_MESSAGE) from error
         except ollama.ResponseError as error:
@@ -179,11 +195,13 @@ def _explain_failure(error: ollama.ResponseError, model_name: str) -> AiUnavaila
     """Errors that will not go away by asking again; None for the rest."""
     if error.status_code == 404:
         return AiUnavailableError(
-            f"El modelo «{model_name}» no está instalado. Elige otro en «Más opciones»."
+            f"El modelo «{model_name}» no está instalado. Elige otro en «Más opciones», "
+            "en la pestaña «Crear apuntes»."
         )
     if "memory" in error.error.lower():
         return AiUnavailableError(
             f"No hay memoria suficiente para el modelo «{model_name}». "
-            "Cierra otros programas o elige uno más pequeño en «Más opciones»."
+            "Cierra otros programas o elige uno más pequeño en «Más opciones», en la "
+            "pestaña «Crear apuntes»."
         )
     return None

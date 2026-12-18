@@ -131,7 +131,7 @@ def fake_embed(monkeypatch, outcome):
             raise outcome
         return SimpleNamespace(embeddings=[[0.5, 0.5] for _ in request["input"]])
 
-    monkeypatch.setattr(ollama, "embed", embed)
+    monkeypatch.setattr(local_ai.question_client, "embed", embed)
     return requests
 
 
@@ -172,7 +172,7 @@ def fake_stream(monkeypatch, *pieces):
 
         return stream()
 
-    monkeypatch.setattr(ollama, "chat", chat)
+    monkeypatch.setattr(local_ai.question_client, "chat", chat)
     return requests
 
 
@@ -201,3 +201,43 @@ def test_missing_model_while_answering_is_named(monkeypatch):
 
     with pytest.raises(AiUnavailableError, match="qwen9"):
         list(LocalAi("qwen9").answer_question("¿Qué?", [Passage("a", "b")]))
+
+
+def test_question_requests_do_not_wait_forever():
+    assert local_ai.question_client._client.timeout.read <= 300
+
+
+def test_ai_too_slow_while_answering_is_explained(monkeypatch):
+    fake_stream(monkeypatch, httpx.ReadTimeout("slow"))
+
+    with pytest.raises(AiUnavailableError, match="tardó demasiado"):
+        list(LocalAi("modelo").answer_question("¿Qué?", [Passage("a", "b")]))
+
+
+def test_not_enough_memory_to_search_does_not_suggest_choosing_a_model(monkeypatch):
+    fake_embed(monkeypatch, ollama.ResponseError("model requires more system memory", 500))
+
+    with pytest.raises(AiUnavailableError, match="memoria") as raised:
+        local_ai.embed_texts(["uno"])
+    assert "Más opciones" not in str(raised.value)
+
+
+def test_missing_model_message_says_which_tab_has_the_option(monkeypatch):
+    fake_stream(monkeypatch, ollama.ResponseError("not found", 404))
+
+    with pytest.raises(AiUnavailableError, match="Crear apuntes"):
+        list(LocalAi("qwen9").answer_question("¿Qué?", [Passage("a", "b")]))
+
+
+def test_empty_pieces_of_the_answer_are_skipped(monkeypatch):
+    fake_stream(monkeypatch, "", "Hola", None)
+
+    assert list(LocalAi("modelo").answer_question("¿Qué?", [Passage("a", "b")])) == ["Hola"]
+
+
+def test_texts_are_embedded_in_batches(monkeypatch):
+    requests = fake_embed(monkeypatch, None)
+
+    local_ai.embed_texts(["texto"] * (local_ai.EMBEDDING_BATCH_SIZE + 1))
+
+    assert [len(request["input"]) for request in requests] == [local_ai.EMBEDDING_BATCH_SIZE, 1]

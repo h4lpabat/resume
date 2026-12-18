@@ -62,7 +62,7 @@ En la pestaña **Preguntar** escribe una pregunta y pulsa Enter o **Preguntar**.
 en los textos de la subcarpeta `_limpios` de la carpeta elegida en «Crear apuntes»,
 así que solo conoce los PDFs que ya convertiste. La primera vez prepara los documentos
 (unos segundos por documento) y guarda esa preparación en el archivo oculto
-`_limpios/.indice_preguntas.json`; después cada respuesta tarda entre 5 y 30
+`_limpios/.search_index.json`; después cada respuesta tarda entre 5 y 30
 segundos. Debajo de la respuesta aparecen las partes de los documentos que revisó la
 IA, para que puedas comprobarla.
 

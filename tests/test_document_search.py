@@ -1,6 +1,10 @@
+import json
+
 import pytest
 
-from document_search import SEARCH_CHUNK_CHARS, SearchIndex
+import document_search
+
+from document_search import INDEX_FILE_NAME, SEARCH_CHUNK_CHARS, SearchIndex
 
 KEYWORDS = ("firewall", "cifrado", "riesgo")
 
@@ -138,9 +142,101 @@ def test_long_documents_are_split_into_short_passages(tmp_path):
     assert all(len(passage.text) <= SEARCH_CHUNK_CHARS for passage in passages)
 
 
-def test_saved_index_is_hidden_from_obsidian(tmp_path):
-    write_texts(tmp_path, a="firewall")
+def saved_index_path(folder):
+    return folder / INDEX_FILE_NAME
+
+
+def test_unreadable_documents_are_skipped_and_named(tmp_path):
+    write_texts(tmp_path, bueno="El cifrado protege.")
+    (tmp_path / "ansi.md").write_bytes("Información en ANSI".encode("cp1252"))
+    (tmp_path / "carpeta.md").mkdir()
+
+    index, _ = prepare(tmp_path, FakeEmbedder())
+
+    assert index.search("cifrado")[0].source == "bueno"
+    assert index.skipped_documents == ["ansi"]
+
+
+def test_blank_documents_are_not_counted(tmp_path):
+    write_texts(tmp_path, vacio="   \n\n", bueno="cifrado")
+
+    index, _ = prepare(tmp_path, FakeEmbedder())
+
+    assert index.document_count == 1
+
+
+def test_wrong_number_of_vectors_is_an_error_and_is_not_saved(tmp_path):
+    write_texts(tmp_path, a="cifrado")
+
+    def short_embedder(texts):
+        return []
+
+    with pytest.raises(ValueError):
+        prepare(tmp_path, short_embedder)
+    second_embedder = FakeEmbedder()
+    prepare(tmp_path, second_embedder)
+    assert second_embedder.embedded == ["cifrado"]
+
+
+def test_documents_are_prepared_again_when_the_search_model_changes(tmp_path):
+    write_texts(tmp_path, a="cifrado")
+    list(SearchIndex(tmp_path, FakeEmbedder(), embedder_name="viejo").update())
+    second_embedder = FakeEmbedder()
+
+    list(SearchIndex(tmp_path, second_embedder, embedder_name="nuevo").update())
+
+    assert second_embedder.embedded == ["cifrado"]
+
+
+def test_saved_index_is_compact_and_hidden_from_obsidian(tmp_path):
+    write_texts(tmp_path, a="cifrado " * 100)
 
     prepare(tmp_path, FakeEmbedder())
 
-    assert sorted(path.name for path in tmp_path.iterdir() if path.name != "a.md")[0].startswith(".")
+    assert INDEX_FILE_NAME.startswith(".")
+    assert saved_index_path(tmp_path).is_file()
+    assert "0.01" not in saved_index_path(tmp_path).read_text(encoding="utf-8")
+
+
+def test_index_that_cannot_be_saved_still_answers(tmp_path, monkeypatch):
+    write_texts(tmp_path, a="cifrado")
+
+    def refuse(path, text):
+        raise PermissionError("locked by OneDrive")
+
+    monkeypatch.setattr(document_search, "write_safely", refuse)
+
+    index, _ = prepare(tmp_path, FakeEmbedder())
+
+    assert index.search("cifrado")[0].source == "a"
+
+
+def test_index_is_saved_once_per_preparation(tmp_path, monkeypatch):
+    write_texts(tmp_path, a="cifrado", b="firewall", c="riesgo")
+    saves = []
+    monkeypatch.setattr(document_search, "write_safely", lambda path, text: saves.append(path))
+
+    prepare(tmp_path, FakeEmbedder())
+
+    assert len(saves) == 1
+
+
+def test_old_index_format_is_rebuilt(tmp_path):
+    write_texts(tmp_path, a="cifrado")
+    prepare(tmp_path, FakeEmbedder())
+    saved = json.loads(saved_index_path(tmp_path).read_text(encoding="utf-8"))
+    saved["version"] = 0
+    saved_index_path(tmp_path).write_text(json.dumps(saved), encoding="utf-8")
+    second_embedder = FakeEmbedder()
+
+    prepare(tmp_path, second_embedder)
+
+    assert second_embedder.embedded == ["cifrado"]
+
+
+def test_passage_without_any_number_does_not_break_the_search(tmp_path):
+    write_texts(tmp_path, a="nada relevante")
+
+    index, _ = prepare(tmp_path, lambda texts: [[0.0, 0.0, 0.0, 0.0] for _ in texts])
+
+    assert index.search("cifrado")[0].source == "a"

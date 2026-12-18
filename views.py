@@ -67,13 +67,13 @@ def _render_document(document: DocumentProgress) -> str:
         warnings = "".join(f"<li>{escape(text)}</li>" for text in document.warnings)
         details += f'<ul class="warnings">{warnings}</ul>'
     return (
-        f'<li class="document">{icon(_chooseicon(document))}<div>'
+        f'<li class="document">{icon(_choose_icon(document))}<div>'
         f'<p class="document-name">{escape(document.name)}</p>'
         f'<p class="document-state">{_describe_state(document)}</p>{details}</div></li>'
     )
 
 
-def _chooseicon(document: DocumentProgress) -> str:
+def _choose_icon(document: DocumentProgress) -> str:
     if document.stage is Stage.DONE:
         return "warning" if document.warnings else "done"
     return {Stage.WAITING: "waiting", Stage.FAILED: "failed"}.get(

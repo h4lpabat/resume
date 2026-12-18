@@ -134,6 +134,8 @@ body, gradio-app { background: var(--paper) !important; }
 #ask-button { align-self: flex-start; width: auto; flex: none; min-width: 160px; }
 .working-status { display: flex; gap: 8px; align-items: center; margin: 0; color: var(--ink-soft); }
 #answer { color: var(--ink); line-height: 1.6; max-width: 70ch; }
+#answer p { margin: 0 0 12px; }
+#answer ul { margin: 0 0 12px; padding-left: 20px; list-style: disc; }
 .sources { padding-top: 16px; border-top: 1px solid var(--line); }
 .sources h3 { margin: 0 0 4px; font-size: 1.0625rem; font-weight: 650; color: var(--ink); }
 .sources > p { margin: 0 0 8px; color: var(--ink-soft); }

@@ -2,12 +2,37 @@
 
 from __future__ import annotations
 
+import re
 from html import escape
 
 from document_search import Passage
 from views import icon
 
 EXCERPT_CHARS = 400
+BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
+BOLD = re.compile(r"\*\*(.+?)\*\*")
+HEADING = re.compile(r"^\s*#{1,6}\s+")
+
+
+def render_answer(text: str) -> str:
+    """Escaped answer with paragraphs, lists and bold; never links or images,
+    so nothing written by the AI can make the page contact the internet."""
+    blocks = []
+    for block in re.split(r"\n\s*\n", text.strip()):
+        lines = [line for line in block.splitlines() if line.strip()]
+        if not lines:
+            continue
+        if all(BULLET.match(line) for line in lines):
+            items = "".join(f"<li>{_inline(BULLET.sub('', line))}</li>" for line in lines)
+            blocks.append(f"<ul>{items}</ul>")
+        else:
+            blocks.append("<p>" + "<br>".join(_inline(line) for line in lines) + "</p>")
+    return "".join(blocks)
+
+
+def _inline(line: str) -> str:
+    line = HEADING.sub("", line)
+    return BOLD.sub(r"<strong>\1</strong>", escape(line.strip()))
 
 
 def render_ask_intro() -> str:
