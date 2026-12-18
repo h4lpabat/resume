@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -11,12 +10,12 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Protocol
 
+from file_storage import EXTRACTED_TEXT_FOLDER, write_safely
 from local_ai import AiUnavailableError, InvalidAnswerError
 from notes import NotaSeccion, ResumenGlobal, render_obsidian
 from pdf_text import UnreadablePdfError, clean_pages, extract_pages, split_text
 
 MAX_OVERVIEW_CHARS = 16_000  # fits in the model context together with the answer
-EXTRACTED_TEXT_FOLDER = "_limpios"
 
 logger = logging.getLogger(__name__)
 
@@ -233,15 +232,5 @@ def _save_note(pdf_path: Path, document: DocumentProgress, use_wikilinks: bool) 
         document.warnings,
     )
     extracted_text_path = note_path.parent / EXTRACTED_TEXT_FOLDER / note_path.name
-    _write_safely(extracted_text_path, document.extracted_text)
-    _write_safely(note_path, note)
-
-
-def _write_safely(path: Path, text: str) -> None:
-    """Replace the file only once the new content is completely written."""
-    temporary_path = path.with_name(f".{path.name}.tmp")
-    try:
-        temporary_path.write_text(text, encoding="utf-8")
-        os.replace(temporary_path, path)
-    finally:
-        temporary_path.unlink(missing_ok=True)
+    write_safely(extracted_text_path, document.extracted_text)
+    write_safely(note_path, note)

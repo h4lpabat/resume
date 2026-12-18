@@ -13,6 +13,8 @@ from pathlib import Path
 import gradio as gr
 from gradio.themes.utils import sizes
 
+from ask_tab import AskTab
+from file_storage import OUTPUT_DIR, parse_folder
 from local_ai import (
     AiUnavailableError,
     LocalAi,
@@ -28,7 +30,6 @@ from views import (
     render_progress,
 )
 
-OUTPUT_DIR = Path("salida_obsidian")
 STYLESHEET = Path(__file__).with_name("styles.css")
 AI_CHECK_SECONDS = 5
 TEMPORARY_PDF_SECONDS = 24 * 3600  # uploaded copies must outlive the longest batch
@@ -56,7 +57,7 @@ def create_notes(
         return
 
     finished_count = 0
-    output_dir = _parse_folder(folder)
+    output_dir = parse_folder(folder)
     for documents in generate_notes(
         [Path(pdf_file) for pdf_file in pdf_files],
         output_dir,
@@ -83,11 +84,6 @@ def create_notes(
             view |= _show_latest_note(documents, finished_notes)
         view[open_folder_button] = gr.update(visible=bool(finished_notes))
         yield view
-
-
-def _parse_folder(folder: str) -> Path:
-    """Accept paths with the quotes added by the Windows "Copy as path" command."""
-    return Path(folder.strip().strip('"') or OUTPUT_DIR)
 
 
 def _find_problem(pdf_files: list[str] | None, model: str | None) -> str | None:
@@ -145,7 +141,7 @@ def show_note(documents: list[DocumentProgress], position: int) -> str:
 
 
 def open_folder(folder: str) -> None:
-    output_dir = _parse_folder(folder)
+    output_dir = parse_folder(folder)
     if output_dir.is_dir() and hasattr(os, "startfile"):
         os.startfile(output_dir)
     else:
@@ -187,51 +183,56 @@ with gr.Blocks(
         )
         ai_status = gr.HTML(elem_id="ai-status")
 
-    with gr.Row(elem_id="workspace"):
-        with gr.Column(scale=5, min_width=320, elem_id="setup"):
-            pdf_files = gr.File(
-                label="Tus PDFs", file_count="multiple", file_types=[".pdf"], height=190
-            )
-            folder = gr.Textbox(
-                str(OUTPUT_DIR),
-                label="Carpeta donde se guardan",
-                info="Puedes pegar aquí la ruta de tu bóveda de Obsidian.",
-            )
-            cards_per_section = gr.Slider(
-                1, 6, value=3, step=1, label="Tarjetas de repaso por tema", buttons=[]
-            )
-            existing_note_policy = gr.Radio(
-                [
-                    ("Conservarlo y crear otro", ExistingNotePolicy.KEEP.value),
-                    ("Reemplazarlo", ExistingNotePolicy.REPLACE.value),
-                ],
-                value=ExistingNotePolicy.KEEP.value,
-                label="Si el apunte ya existe",
-            )
-            with gr.Accordion("Más opciones", open=False):
-                model_selector = gr.Dropdown(
-                    [],
-                    label="Modelo de IA",
-                    info="Uno más grande resume mejor, pero tarda más.",
-                )
-                use_wikilinks = gr.Checkbox(
-                    False,
-                    label="Enlazar los conceptos entre apuntes",
-                    info="Escribe cada concepto como [[enlace]] de Obsidian.",
-                )
-            message = gr.HTML(visible=False)
-            with gr.Row(elem_id="actions"):
-                create_button = gr.Button("Crear apuntes", variant="primary")
-                stop_button = gr.Button("Detener", visible=False)
+    with gr.Tabs(elem_id="tabs"):
+        with gr.Tab("Crear apuntes"):
+            with gr.Row(elem_id="workspace"):
+                with gr.Column(scale=5, min_width=320, elem_id="setup"):
+                    pdf_files = gr.File(
+                        label="Tus PDFs", file_count="multiple", file_types=[".pdf"], height=190
+                    )
+                    folder = gr.Textbox(
+                        str(OUTPUT_DIR),
+                        label="Carpeta donde se guardan",
+                        info="Puedes pegar aquí la ruta de tu bóveda de Obsidian.",
+                    )
+                    cards_per_section = gr.Slider(
+                        1, 6, value=3, step=1, label="Tarjetas de repaso por tema", buttons=[]
+                    )
+                    existing_note_policy = gr.Radio(
+                        [
+                            ("Conservarlo y crear otro", ExistingNotePolicy.KEEP.value),
+                            ("Reemplazarlo", ExistingNotePolicy.REPLACE.value),
+                        ],
+                        value=ExistingNotePolicy.KEEP.value,
+                        label="Si el apunte ya existe",
+                    )
+                    with gr.Accordion("Más opciones", open=False):
+                        model_selector = gr.Dropdown(
+                            [],
+                            label="Modelo de IA",
+                            info="Uno más grande resume mejor, pero tarda más.",
+                        )
+                        use_wikilinks = gr.Checkbox(
+                            False,
+                            label="Enlazar los conceptos entre apuntes",
+                            info="Escribe cada concepto como [[enlace]] de Obsidian.",
+                        )
+                    message = gr.HTML(visible=False)
+                    with gr.Row(elem_id="actions"):
+                        create_button = gr.Button("Crear apuntes", variant="primary")
+                        stop_button = gr.Button("Detener", visible=False)
 
-        with gr.Column(scale=7, min_width=320, elem_id="results"):
-            progress = gr.HTML(render_progress([]), elem_id="progress")
-            announcement = gr.HTML(elem_id="announcement")
-            open_folder_button = gr.Button(
-                "Abrir carpeta", visible=False, elem_id="open-folder"
-            )
-            note_selector = gr.Dropdown([], label="Apunte que estás viendo", visible=False)
-            preview = gr.HTML(elem_id="preview")
+                with gr.Column(scale=7, min_width=320, elem_id="results"):
+                    progress = gr.HTML(render_progress([]), elem_id="progress")
+                    announcement = gr.HTML(elem_id="announcement")
+                    open_folder_button = gr.Button(
+                        "Abrir carpeta", visible=False, elem_id="open-folder"
+                    )
+                    note_selector = gr.Dropdown([], label="Apunte que estás viendo", visible=False)
+                    preview = gr.HTML(elem_id="preview")
+        with gr.Tab("Preguntar"):
+            with gr.Column(elem_id="ask-panel"):
+                ask_tab = AskTab()
 
     creation = create_button.click(
         create_notes,
@@ -267,6 +268,7 @@ with gr.Blocks(
         show_note, [documents_state, note_selector], preview, show_progress="hidden"
     )
     open_folder_button.click(open_folder, folder)
+    ask_tab.connect(folder, model_selector)
     gr.on(
         [ui.load, gr.Timer(AI_CHECK_SECONDS).tick],
         refresh_ai,
