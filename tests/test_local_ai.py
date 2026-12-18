@@ -5,6 +5,7 @@ import ollama
 import pytest
 
 import local_ai
+from document_search import Passage
 
 from local_ai import (
     AiUnavailableError, InvalidAnswerError, LocalAi, choose_default_model,
@@ -118,3 +119,85 @@ def test_another_program_answering_in_place_of_ollama_is_explained(monkeypatch):
 
 def test_status_check_does_not_wait_for_an_unresponsive_ai():
     assert local_ai.status_client._client.timeout.read <= 5
+
+
+# ------------------------------------------------------------------ questions
+def fake_embed(monkeypatch, outcome):
+    requests = []
+
+    def embed(**request):
+        requests.append(request)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return SimpleNamespace(embeddings=[[0.5, 0.5] for _ in request["input"]])
+
+    monkeypatch.setattr(ollama, "embed", embed)
+    return requests
+
+
+def test_texts_are_embedded_with_the_search_model(monkeypatch):
+    requests = fake_embed(monkeypatch, None)
+
+    vectors = local_ai.embed_texts(["uno", "dos"])
+
+    assert vectors == [[0.5, 0.5], [0.5, 0.5]]
+    assert requests[0]["model"] == local_ai.EMBEDDING_MODEL
+
+
+def test_embedding_with_the_ai_off_is_explained(monkeypatch):
+    fake_embed(monkeypatch, ConnectionError("off"))
+
+    with pytest.raises(AiUnavailableError, match="Ollama"):
+        local_ai.embed_texts(["uno"])
+
+
+def test_missing_search_model_says_how_to_install_it(monkeypatch):
+    fake_embed(monkeypatch, ollama.ResponseError("model not found", 404))
+
+    with pytest.raises(AiUnavailableError, match="ollama pull bge-m3"):
+        local_ai.embed_texts(["uno"])
+
+
+def fake_stream(monkeypatch, *pieces):
+    requests = []
+
+    def chat(**request):
+        requests.append(request)
+
+        def stream():
+            for piece in pieces:
+                if isinstance(piece, Exception):
+                    raise piece
+                yield SimpleNamespace(message=SimpleNamespace(content=piece))
+
+        return stream()
+
+    monkeypatch.setattr(ollama, "chat", chat)
+    return requests
+
+
+def test_answer_is_written_piece_by_piece_from_the_passages(monkeypatch):
+    requests = fake_stream(monkeypatch, "El cifrado ", "protege datos.")
+    passages = [Passage("cripto", "El cifrado protege la confidencialidad.")]
+
+    pieces = list(LocalAi("modelo").answer_question("¿Qué es el cifrado?", passages))
+
+    assert pieces == ["El cifrado ", "protege datos."]
+    prompt = requests[0]["messages"][-1]["content"]
+    assert "¿Qué es el cifrado?" in prompt
+    assert "cripto" in prompt and "protege la confidencialidad" in prompt
+    assert requests[0]["stream"] is True
+
+
+def test_ai_turned_off_while_answering_is_explained(monkeypatch):
+    fake_stream(monkeypatch, "El cifrado ", httpx.RemoteProtocolError("closed"))
+
+    with pytest.raises(AiUnavailableError, match="Ollama"):
+        list(LocalAi("modelo").answer_question("¿Qué?", [Passage("a", "b")]))
+
+
+def test_missing_model_while_answering_is_named(monkeypatch):
+    fake_stream(monkeypatch, ollama.ResponseError("not found", 404))
+
+    with pytest.raises(AiUnavailableError, match="qwen9"):
+        list(LocalAi("qwen9").answer_question("¿Qué?", [Passage("a", "b")]))

@@ -5,6 +5,9 @@ general, ideas clave, conceptos y tarjetas de repaso. La inteligencia artificial
 funciona en tu propio equipo mediante [Ollama](https://ollama.com), así que los
 documentos no se envían a ningún servicio externo.
 
+Tiene dos pestañas: **Crear apuntes** y **Preguntar**, para hacer preguntas sobre
+tus documentos y recibir respuestas que dicen de qué documento salen.
+
 ## Qué genera
 
 Por cada PDF se crea una nota `.md` con:
@@ -31,7 +34,11 @@ python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ollama pull qwen2.5:14b
+ollama pull bge-m3
 ```
+
+`bge-m3` (1,2 GB) es el modelo que permite buscar en tus documentos desde la
+pestaña «Preguntar».
 
 ## Uso
 
@@ -49,11 +56,24 @@ Se abre una página en el navegador:
 Si el apunte ya existe, se conserva y el nuevo se guarda como `nombre (2).md`. También
 puedes elegir «Reemplazarlo»; un apunte incompleto nunca reemplaza a otro.
 
+### Preguntar
+
+En la pestaña **Preguntar** escribe una pregunta y pulsa Enter o **Preguntar**. Busca
+en los textos de la subcarpeta `_limpios` de la carpeta elegida en «Crear apuntes»,
+así que solo conoce los PDFs que ya convertiste. La primera vez prepara los documentos
+(unos segundos por documento) y guarda esa preparación en el archivo oculto
+`_limpios/.indice_preguntas.json`; después cada respuesta tarda entre 5 y 30
+segundos. Debajo de la respuesta aparecen las partes de los documentos que revisó la
+IA, para que puedas comprobarla.
+
 ## Límites conocidos
 
 - No lee PDFs escaneados (páginas que son una foto), pero avisa cuando los encuentra.
 - Ignora imágenes y gráficos; las tablas pueden perder su forma.
 - La IA puede equivocarse o copiar errores del original: revisa lo importante.
+- «Preguntar» no recuerda las preguntas anteriores: cada pregunta va por separado.
+- Si abres la página en dos pestañas y creas apuntes en ambas, la segunda espera su
+  turno sin avisar.
 
 ## Privacidad
 

@@ -16,7 +16,7 @@ ICON_PATHS = {
 }
 
 
-def _icon(name: str) -> str:
+def icon(name: str) -> str:
     return (
         f'<svg class="icon icon-{name}" viewBox="0 0 20 20" aria-hidden="true">'
         f"{ICON_PATHS[name]}</svg>"
@@ -26,16 +26,16 @@ def _icon(name: str) -> str:
 # ----------------------------------------------------------------- AI status
 def render_ai_status(models: list[str], error: str | None) -> str:
     if error:
-        icon, message = "failed", escape(error)
+        icon_name, message = "failed", escape(error)
     elif not models:
-        icon = "warning"
+        icon_name = "warning"
         message = (
             "Ollama está abierto, pero no tiene modelos. Instala uno desde PowerShell "
             "con <code>ollama pull qwen2.5:14b</code>."
         )
     else:
-        icon, message = "done", "La IA está lista."
-    return f'<p class="ai-status ai-{icon}" role="status">{_icon(icon)}<span>{message}</span></p>'
+        icon_name, message = "done", "La IA está lista."
+    return f'<p class="ai-status ai-{icon_name}" role="status">{icon(icon_name)}<span>{message}</span></p>'
 
 
 # ------------------------------------------------------------------ progress
@@ -67,13 +67,13 @@ def _render_document(document: DocumentProgress) -> str:
         warnings = "".join(f"<li>{escape(text)}</li>" for text in document.warnings)
         details += f'<ul class="warnings">{warnings}</ul>'
     return (
-        f'<li class="document">{_icon(_choose_icon(document))}<div>'
+        f'<li class="document">{icon(_chooseicon(document))}<div>'
         f'<p class="document-name">{escape(document.name)}</p>'
         f'<p class="document-state">{_describe_state(document)}</p>{details}</div></li>'
     )
 
 
-def _choose_icon(document: DocumentProgress) -> str:
+def _chooseicon(document: DocumentProgress) -> str:
     if document.stage is Stage.DONE:
         return "warning" if document.warnings else "done"
     return {Stage.WAITING: "waiting", Stage.FAILED: "failed"}.get(
@@ -148,4 +148,4 @@ def render_note_preview(document: DocumentProgress | None) -> str:
 
 
 def render_message(text: str) -> str:
-    return f'<p class="message" role="alert">{_icon("warning")}<span>{escape(text)}</span></p>'
+    return f'<p class="message" role="alert">{icon("warning")}<span>{escape(text)}</span></p>'
