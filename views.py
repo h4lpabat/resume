@@ -64,13 +64,19 @@ def _render_document(document: DocumentProgress) -> str:
     if document.stage in (Stage.SUMMARIZING, Stage.OVERVIEW):
         details = _render_progress_bar(document)
     if document.warnings:
-        warnings = "".join(f"<li>{escape(text)}</li>" for text in document.warnings)
-        details += f'<ul class="warnings">{warnings}</ul>'
+        details += _render_list("warnings", document.warnings)
+    if document.notices:
+        details += _render_list("notices", document.notices)
     return (
         f'<li class="document">{icon(_choose_icon(document))}<div>'
         f'<p class="document-name">{escape(document.name)}</p>'
         f'<p class="document-state">{_describe_state(document)}</p>{details}</div></li>'
     )
+
+
+def _render_list(css_class: str, texts: list[str]) -> str:
+    entries = "".join(f"<li>{escape(text)}</li>" for text in texts)
+    return f'<ul class="{css_class}">{entries}</ul>'
 
 
 def _choose_icon(document: DocumentProgress) -> str:

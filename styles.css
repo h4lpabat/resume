@@ -154,7 +154,7 @@ body, gradio-app { background: var(--paper) !important; }
 @keyframes working { to { transform: rotate(1turn); } }
 
 /* Progress */
-#progress .documents, #progress .warnings { list-style: none; margin: 0; padding: 0; }
+#progress .documents, #progress .warnings, #progress .notices { list-style: none; margin: 0; padding: 0; }
 .document { display: flex; gap: 12px; padding-block: 14px; margin: 0; }
 .document + .document { border-top: 1px solid var(--line); }
 .document > div { flex: 1; min-width: 0; }
@@ -162,6 +162,7 @@ body, gradio-app { background: var(--paper) !important; }
 .document-name { font-weight: 600; color: var(--ink); }
 .document-state { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 #progress .warnings li { margin-top: 6px; color: var(--warning); }
+#progress .notices li { margin-top: 6px; color: var(--ink-soft); }
 .progress-track { height: 6px; margin-top: 10px; border-radius: 3px; background: var(--accent-soft); overflow: hidden; }
 .progress-track span { display: block; height: 100%; background: var(--accent); transform-origin: left; }
 

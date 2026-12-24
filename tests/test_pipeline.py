@@ -176,6 +176,66 @@ def test_complete_note_has_no_warning(tmp_path):
     assert "[!warning]" not in documents[0].note_path.read_text(encoding="utf-8")
 
 
+# ------------------------------------------------------- parts without content
+class PartlyEmptyModel(FakeStudyModel):
+    """Finds nothing useful in the chosen parts (1-based)."""
+
+    def __init__(self, empty_parts):
+        super().__init__()
+        self.empty_parts = empty_parts
+
+    def summarize_section(self, text):
+        section = super().summarize_section(text)
+        if self.section_calls in self.empty_parts:
+            return NotaSeccion(titulo="Nada", puntos_clave=[], conceptos=[], tarjetas=[])
+        return section
+
+
+def test_part_without_content_is_reported_with_its_first_words(tmp_path):
+    pdf_path = make_pdf(tmp_path, lines_per_page=70)
+
+    documents, _ = run([pdf_path], tmp_path / "out", PartlyEmptyModel({1}))
+
+    [notice] = documents[0].notices
+    assert "parte 1 de 2" in notice
+    assert "«Frase 0" in notice
+    assert len(notice) < 200
+    note = documents[0].note_path.read_text(encoding="utf-8")
+    assert "> [!note] Partes sin contenido" in note
+    assert notice in note
+
+
+def test_part_without_content_does_not_make_the_note_incomplete(tmp_path):
+    output_dir = tmp_path / "out"
+    output_dir.mkdir()
+    (output_dir / "tema.md").write_text("viejo", encoding="utf-8")
+    pdf_path = make_pdf(tmp_path, lines_per_page=70)
+
+    documents, _ = run(
+        [pdf_path], output_dir, PartlyEmptyModel({1}), ExistingNotePolicy.REPLACE
+    )
+
+    assert documents[0].warnings == []
+    assert documents[0].note_path == output_dir / "tema.md"
+    assert "[!warning]" not in documents[0].note_path.read_text(encoding="utf-8")
+
+
+def test_document_without_any_content_only_shows_the_error(tmp_path):
+    pdf_path = make_pdf(tmp_path, lines_per_page=70)
+
+    documents, _ = run([pdf_path], tmp_path / "out", PartlyEmptyModel({1, 2}))
+
+    assert "otro modelo" in documents[0].error
+    assert documents[0].notices == []
+
+
+def test_note_with_content_in_every_part_has_no_notice(tmp_path):
+    documents, _ = run([make_pdf(tmp_path)], tmp_path / "out")
+
+    assert documents[0].notices == []
+    assert "[!note]" not in documents[0].note_path.read_text(encoding="utf-8")
+
+
 # -------------------------------------------------------------------- errors
 def test_scanned_pdf_is_explained_without_calling_the_ai(tmp_path):
     model = FakeStudyModel()

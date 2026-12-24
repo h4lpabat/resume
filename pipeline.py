@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import textwrap
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -15,6 +16,7 @@ from local_ai import AiUnavailableError, InvalidAnswerError
 from notes import NotaSeccion, ResumenGlobal, render_obsidian
 from pdf_text import UnreadablePdfError, clean_pages, extract_pages, split_text
 
+MAX_EXCERPT_CHARS = 60  # enough to find the passage in the PDF
 MAX_OVERVIEW_CHARS = 16_000  # fits in the model context together with the answer
 
 logger = logging.getLogger(__name__)
@@ -48,7 +50,8 @@ class DocumentProgress:
     part_count: int = 0
     seconds_left: float | None = None
     note_path: Path | None = None
-    warnings: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)  # the note is incomplete
+    notices: list[str] = field(default_factory=list)  # worth a look, maybe normal
     error: str | None = None
     overview: ResumenGlobal | None = None
     sections: list[NotaSeccion] = field(default_factory=list)
@@ -138,8 +141,11 @@ def _summarize_document(
             continue
         if section.puntos_clave or section.conceptos or section.tarjetas:
             document.sections.append(section)
+        else:
+            document.notices.append(_describe_empty_part(part_number, len(parts), part))
 
     if not document.sections:
+        document.notices.clear()  # the error already covers every part
         raise DocumentError(
             "La IA no obtuvo contenido útil de este PDF. Prueba con otro modelo en "
             "«Más opciones»."
@@ -189,6 +195,14 @@ def _describe_pages_without_text(page_numbers: list[str]) -> str:
     )
 
 
+def _describe_empty_part(part_number: int, part_count: int, text: str) -> str:
+    first_words = textwrap.shorten(text, MAX_EXCERPT_CHARS, placeholder="…")
+    return (
+        f"La parte {part_number} de {part_count} no dio contenido. Es normal en portadas "
+        f"o publicidad; si no lo es, revísala en el PDF. Empieza así: «{first_words}»"
+    )
+
+
 def _build_overview_input(sections: list[NotaSeccion]) -> str:
     """Share the available space evenly, so the last sections are never left out."""
     max_section_chars = MAX_OVERVIEW_CHARS // len(sections) - 1
@@ -230,6 +244,7 @@ def _save_note(pdf_path: Path, document: DocumentProgress, use_wikilinks: bool) 
         document.sections,
         use_wikilinks,
         document.warnings,
+        document.notices,
     )
     extracted_text_path = note_path.parent / EXTRACTED_TEXT_FOLDER / note_path.name
     write_safely(extracted_text_path, document.extracted_text)

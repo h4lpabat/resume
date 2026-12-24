@@ -87,6 +87,7 @@ def render_obsidian(
     sections: list[NotaSeccion],
     use_wikilinks: bool,
     warnings: Sequence[str] = (),
+    notices: Sequence[str] = (),
 ) -> str:
     tags = ["resumen"] + [_tag(tag) for tag in overview.tags if _tag(tag)]
     blocks = [
@@ -104,6 +105,8 @@ def render_obsidian(
     ]
     if warnings:
         blocks.append(_callout("warning", "Apunte incompleto", "\n".join(warnings)))
+    if notices:
+        blocks.append(_callout("note", "Partes sin contenido", "\n".join(notices)))
     if overview.resumen:
         blocks.append(_callout("abstract", "Resumen general", overview.resumen))
 

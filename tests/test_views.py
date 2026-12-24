@@ -98,3 +98,13 @@ def test_ai_status_explains_how_to_recover():
 
 def test_ai_status_without_models_tells_how_to_install_one():
     assert "ollama pull" in render_ai_status(models=[], error=None)
+
+
+def test_finished_document_shows_notices_without_marking_it_as_incomplete():
+    html = render_progress(
+        [document(stage=Stage.DONE, note_path=Path("tema.md"), notices=["Empieza <así>."])]
+    )
+
+    assert '<ul class="notices"><li>Empieza &lt;así&gt;.</li></ul>' in html
+    assert "Guardado como" in html
+    assert "icon-done" in html
