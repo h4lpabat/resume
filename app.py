@@ -22,6 +22,7 @@ from local_ai import (
     list_chat_models,
 )
 from pipeline import DocumentProgress, ExistingNotePolicy, Stage, generate_notes
+from temporary_files import TemporarySession
 from views import (
     render_ai_status,
     render_announcement,
@@ -167,6 +168,10 @@ def refresh_ai(selected_model: str | None, previous_status: str | None) -> dict:
 
 
 # -------------------------------------------------------------------- layout
+temporary_session = TemporarySession()
+# Gradio reads it when the page is built and again on every upload.
+os.environ["GRADIO_TEMP_DIR"] = str(temporary_session.folder)
+
 with gr.Blocks(
     title="Resumidor Obsidian",
     analytics_enabled=False,
@@ -285,4 +290,8 @@ with gr.Blocks(
 
 
 if __name__ == "__main__":
-    ui.launch(inbrowser=True, theme=THEME, css_paths=STYLESHEET, footer_links=[])
+    temporary_session.open()
+    try:
+        ui.launch(inbrowser=True, theme=THEME, css_paths=STYLESHEET, footer_links=[])
+    finally:
+        temporary_session.close()

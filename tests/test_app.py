@@ -160,3 +160,10 @@ def test_finished_documents_are_announced_to_screen_readers(ready_ai, tmp_path):
 
     assert "tema.pdf" not in views[0][app.announcement]
     assert "tema.pdf: Guardado como" in views[-1][app.announcement]
+
+
+def test_uploaded_pdfs_are_kept_in_a_folder_of_this_program():
+    session_folder = app.temporary_session.folder
+
+    assert app.pdf_files.GRADIO_CACHE == str(session_folder)
+    assert session_folder.parent.name == "resumidor-obsidian"
