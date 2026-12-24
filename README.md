@@ -180,9 +180,9 @@ Si aparece un aviso o un error, consulta
 
 - La IA se ejecuta en tu equipo y el programa no envía los documentos a internet. Solo
   hace falta conexión para instalarlo y descargar los modelos.
-- Mientras funciona, el programa guarda una copia temporal de cada PDF cargado en la
-  carpeta temporal de tu usuario (`%TEMP%\gradio`). Se borra al cerrarlo con `Ctrl+C`;
-  si se cierra de golpe, puede quedar allí y conviene borrarla a mano.
+- Mientras funciona, el programa guarda una copia temporal de cada PDF cargado en
+  `%TEMP%\resumidor-obsidian`. Se borra al cerrarlo con `Ctrl+C`; si se cierra de
+  golpe, se borra la próxima vez que lo abras.
 - Los PDFs, los apuntes y los archivos con claves están excluidos del repositorio
   mediante `.gitignore`.
 

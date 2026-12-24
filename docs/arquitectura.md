@@ -52,6 +52,7 @@ El diagrama muestra las relaciones principales, no cada importación.
 | `local_ai.py` | Contiene las instrucciones para la IA, valida sus respuestas y traduce sus errores |
 | `notes.py` | Define la estructura del apunte y lo escribe en el formato de Obsidian |
 | `document_search.py` | Prepara los documentos y encuentra las partes relacionadas con una pregunta |
+| `temporary_files.py` | Guarda las copias temporales de los PDFs en una carpeta propia y borra las abandonadas |
 | `file_storage.py` | Interpreta la carpeta elegida y reemplaza archivos sin dejarlos a medias |
 
 `pipeline.py` no depende de un modelo concreto: recibe cualquier objeto que sepa
@@ -186,6 +187,11 @@ La preparación guarda, por cada documento, su tamaño y fecha de modificación,
 saber si cambió, y el texto y los números de cada parte. También anota el modelo de
 búsqueda, el tamaño de las partes y la versión del formato: si algo de eso cambia, se
 prepara todo de nuevo.
+
+Las copias temporales de los PDFs cargados van aparte, en
+`%TEMP%\resumidor-obsidian`. Cada programa abierto bloquea su propia carpeta y el
+sistema operativo la libera cuando termina, aunque sea de golpe. Así, al abrirse, el
+programa sabe qué carpetas están abandonadas y las borra sin tocar las de otra ventana.
 
 ## Límites del diseño
 

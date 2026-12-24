@@ -23,8 +23,19 @@ Pruebas: `tests/test_pipeline.py`, `tests/test_app.py` y `tests/test_file_storag
 6. **El fallo de un PDF no afecta a los demás.** La excepción es que la IA deje de
    estar disponible: entonces se detiene todo.
 7. **Si falta algo, se avisa** en la pantalla y dentro del propio apunte.
-8. **Sin contenido no hay apunte.** Si la IA no obtiene nada útil, se muestra un error
+8. **Si una parte no da contenido, se indica cuál es** y cómo empieza su texto. No
+   cuenta como apunte incompleto, porque es normal en portadas o publicidad.
+9. **Sin contenido no hay apunte.** Si la IA no obtiene nada útil, se muestra un error
    en lugar de guardar un apunte vacío.
+
+### Copias temporales
+
+Pruebas: `tests/test_temporary_files.py`.
+
+1. **Las copias de los PDFs cargados se borran al cerrar** el programa con `Ctrl+C`. Si
+   se cerró de golpe, se borran la próxima vez que se abra.
+2. **Nunca se borran las de otra ventana del programa** que siga abierta, ni archivos de
+   otros programas.
 
 ### Limpieza del PDF
 
@@ -69,13 +80,15 @@ Pruebas: `tests/test_document_search.py`, `tests/test_ask_tab.py` y
 
 ## Avisos dentro de un apunte
 
-El apunte se guarda, con el recuadro «Apunte incompleto» al inicio.
+El apunte se guarda. Los tres primeros aparecen en el recuadro «Apunte incompleto»; el
+último, en «Partes sin contenido».
 
 | Aviso | Causa | Qué hacer |
 |---|---|---|
 | «Falta la parte 2 de 8: la IA no pudo resumirla.» | La IA respondió mal dos veces seguidas | Vuelve a crear el apunte o prueba otro modelo |
 | «La página 4 no tiene texto legible…» | Es una foto, un gráfico o una página en blanco | Revisa esa página en el PDF |
 | «Falta el resumen general: la IA no pudo escribirlo.» | La IA respondió mal dos veces seguidas | Usa el apunte sin resumen o vuelve a crearlo |
+| «La parte 1 de 3 no dio contenido…» | La IA no encontró nada útil en ese fragmento | Búscalo en el PDF por sus primeras palabras y comprueba si falta algo |
 
 ## Errores
 
@@ -121,8 +134,6 @@ Comprobados al escribir este documento †:
 
 - **Borrar un apunte no borra su texto.** «Preguntar» lo seguirá usando hasta que
   borres también el archivo del mismo nombre en `_limpios`.
-- **Una parte sin contenido útil se omite sin avisar.** Es lo esperado con una portada
-  o un texto publicitario, pero si la IA se equivoca no aparece ningún aviso.
 - **Si falla el guardado del apunte, su texto puede quedar en `_limpios`** y aparecer
   en «Preguntar» aunque no exista el apunte.
 - **Un documento ilegible solo se arregla con «Reemplazarlo».** Con «Conservarlo y
