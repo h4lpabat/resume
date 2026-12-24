@@ -20,6 +20,8 @@
 *.png
 *.jpg
 *.jpeg
+# Capturas del README, hechas con documentos de ejemplo
+!/docs/images/*.png
 entrada/
 uploads/
 
