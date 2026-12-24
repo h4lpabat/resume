@@ -34,6 +34,8 @@ _limpios/
 # Solo se permite la documentación del proyecto.
 *.md
 !/README.md
+!/docs/arquitectura.md
+!/docs/reglas-y-errores.md
 
 # ---------------------------------------------------------------
 # Claves, contraseñas y configuración privada

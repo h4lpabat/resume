@@ -72,6 +72,9 @@ flowchart LR
     Search --> Answer[Respuesta con sus fuentes]
 ```
 
+El detalle está en [Arquitectura](docs/arquitectura.md) y las garantías del programa, en
+[Reglas y errores](docs/reglas-y-errores.md).
+
 ### Tecnologías
 
 | Tecnología | Para qué | Por qué |
@@ -169,6 +172,9 @@ salida_obsidian/
 - «Preguntar» no recuerda las preguntas anteriores: cada una va por separado.
 - Si creas apuntes en dos pestañas del navegador a la vez, la segunda espera su turno
   sin avisar.
+
+Si aparece un aviso o un error, consulta
+[qué significa y qué hacer](docs/reglas-y-errores.md#errores).
 
 ## Privacidad
 
